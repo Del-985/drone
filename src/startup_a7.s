@@ -1,3 +1,17 @@
+    .section .vectors, "ax"
+    .align 7
+    .global _vector_table
+
+_vector_table:
+    ldr pc, =reset_handler              // 0x00 Reset
+    ldr pc, =undef_handler              // 0x04 Undefined Instruction
+    ldr pc, =svc_handler                // 0x08 Supervisor Call (SVC)
+    ldr pc, =prefetch_abort_handler     // 0x0C Prefetch Abort
+    ldr pc, =data_abort_handler         // 0x10 Data Abort
+    ldr pc, =reserved_handler           // 0x14 Reserved
+    ldr pc, =irq_handler                // 0x18 IRQ
+    ldr pc, =fiq_handler                // 0x1C FIQ
+
     .section .text
     .global _start
 
@@ -15,8 +29,8 @@ bss_loop:
     b bss_loop
 bss_done:
 
-    bl vectors_init    /* Set up vector table */
-    bl idt_init        /* Optional: additional handler setup */
+    bl vectors_init    /* Optional: set up vector base address if needed */
+    bl idt_init        /* Optional: set up additional interrupt controller */
     bl main
 
 hang:
