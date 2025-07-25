@@ -2,6 +2,7 @@
     .align 7
     .global _vector_table
 
+// ARMv7-A Exception Vector Table for STM32MP1
 _vector_table:
     ldr pc, =reset_handler              // 0x00 Reset
     ldr pc, =undef_handler              // 0x04 Undefined Instruction
@@ -15,6 +16,7 @@ _vector_table:
     .section .text
     .global _start
 
+// Standard startup routine
 _start:
     ldr sp, =_stack_top
 
@@ -29,8 +31,8 @@ bss_loop:
     b bss_loop
 bss_done:
 
-    bl vectors_init    /* Optional: set up vector base address if needed */
-    bl idt_init        /* Optional: set up additional interrupt controller */
+    bl vectors_init    /* Optional: set up VBAR (vector base address register) */
+    bl idt_init        /* Optional: init interrupt controller/GIC */
     bl main
 
 hang:
