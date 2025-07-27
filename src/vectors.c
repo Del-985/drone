@@ -1,27 +1,11 @@
-#include "vectors.h"
-#include <stdint.h>
+// handlers.c - Exception and interrupt handlers for STM32MP1 (Cortex-A7)
+#include "uart.h"
 
-// Exception handler prototypes
-void reset_handler(void);
-void undef_handler(void);
-void svc_handler(void);
-void prefetch_abort_handler(void);
-void data_abort_handler(void);
-void irq_handler(void);
-void fiq_handler(void);
-
-__attribute__((section(".text.vectors")))
-void (* const vector_table[])(void) = {
-    reset_handler,
-    undef_handler,
-    svc_handler,
-    prefetch_abort_handler,
-    data_abort_handler,
-    0,                 // Reserved
-    irq_handler,
-    fiq_handler
-};
-
-void vectors_init(void) {
-    
-}
+void reset_handler(void)            { uart_print("Reset!\r\n"); while (1); }
+void undef_handler(void)            { uart_print("Undefined Instruction!\r\n"); while (1); }
+void svc_handler(void)              { uart_print("Supervisor Call (SVC)!\r\n"); while (1); }
+void prefetch_abort_handler(void)   { uart_print("Prefetch Abort!\r\n"); while (1); }
+void data_abort_handler(void)       { uart_print("Data Abort!\r\n"); while (1); }
+void reserved_handler(void)         { uart_print("Reserved!\r\n"); while (1); }
+void irq_handler(void)              { uart_print("IRQ!\r\n"); while (1); }
+void fiq_handler(void)              { uart_print("FIQ!\r\n"); while (1); }
