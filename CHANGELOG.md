@@ -2,6 +2,20 @@
 
 All notable changes to this repository are recorded here. Documentation tracks verified implementation state only.
 
+## [0.5.0-dev] - 2026-12-25 (Execution Architecture)
+
+### Added
+- `drone-os/arch/aarch64/exceptions.S`: 2 KiB-aligned EL1 vector table, IRQ save/restore, `flightos_install_vectors`, `flightos_enable_irq`, and `flightos_disable_irq`.
+- `drone-os/drivers/qemu_virt_irq.hpp`: QEMU `virt` GICv2 and non-secure physical timer (PPI 14 / INTID 30).
+- `drone-os/scheduler/cooperative_scheduler.hpp` and `drone-os/tests/scheduler_test.hpp`: deterministic bounded round-robin scheduler and host unit tests.
+- `ESR/ELR/FAR` hex diagnostics in `flightos_exception_handler`.
+
+### Notes
+- Verified gotcha: with MMU off on AArch64 (Device-nGnRnE memory), GCC stack aggregate zero-initialization can trigger alignment faults; placing the test scheduler in `.bss` (zeroed by `entry.S`) resolved the fault cleanly.
+
+### Verification
+- Verified by `Build checks` #34 (`466cf2b`, 48s); `ground-os/` untouched at `0.1.0`.
+
 ## [0.4.0-dev] - 2026-12-25 (Experimental Memory Architecture)
 
 ### Added
