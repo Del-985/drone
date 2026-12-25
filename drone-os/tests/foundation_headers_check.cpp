@@ -23,3 +23,16 @@ static_assert(foundation::equal({"ok", 2}, {"ok", 2}));
 static_assert(flightos::memory::region_valid(
     {0x1000, 0x100, flightos::memory::RegionKind::ram, {"ram", 3}}));
 static_assert(flightos::memory::region_map_valid(nullptr, 0));
+
+inline void memory_headers_compile_check() noexcept {
+    foundation::u8 storage[64];
+    flightos::memory::BumpAllocator allocator(storage, sizeof(storage));
+    const auto allocation = allocator.allocate(8, 8);
+    (void)allocation;
+
+    flightos::memory::FixedPool<64, 8> pool{};
+    const auto block = pool.allocate();
+    if (block.ok()) {
+        (void)pool.deallocate(block.value);
+    }
+}
