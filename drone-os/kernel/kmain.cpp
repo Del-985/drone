@@ -25,9 +25,30 @@ extern "C" void flightos_irq_dispatch() noexcept {
     flightos::platform::qemu_virt::handle_irq();
 }
 
+namespace {
+
+void write_hex64(foundation::u64 v) noexcept {
+    constexpr char hex[] = "0123456789abcdef";
+    for (int shift = 60; shift >= 0; shift -= 4) {
+        flightos::platform::qemu_virt::write_byte(hex[(v >> shift) & 0xFU]);
+    }
+}
+
+}
+
 extern "C" void flightos_exception_handler(
-    foundation::u64, foundation::u64, foundation::u64, foundation::u64) noexcept {
-    flightos::platform::qemu_virt::write_cstr("EXC: UNHANDLED\n");
+    foundation::u64 kind, foundation::u64 esr, foundation::u64 elr, foundation::u64 far) noexcept {
+    using flightos::platform::qemu_virt::write_cstr;
+    write_cstr("EXC: UNHANDLED\n");
+    write_cstr("KIND: 0x");
+    write_hex64(kind);
+    write_cstr("\nESR: 0x");
+    write_hex64(esr);
+    write_cstr("\nELR: 0x");
+    write_hex64(elr);
+    write_cstr("\nFAR: 0x");
+    write_hex64(far);
+    write_cstr("\n");
     for (;;) {
         asm volatile("wfe");
     }
@@ -41,6 +62,7 @@ constexpr char stack_name[] = "kernel stack";
 constexpr char heap_name[] = "kernel heap";
 
 flightos::memory::MemoryRegion region_table[4]{};
+flightos::scheduler::CooperativeScheduler<2> self_test_sched;
 
 foundation::u64 address_of(const foundation::u8* symbol) noexcept {
     return static_cast<foundation::u64>(reinterpret_cast<uintptr_t>(symbol));
@@ -130,21 +152,19 @@ void inc_counter(void* ctx) noexcept {
 }
 
 bool scheduler_self_test() noexcept {
-    using flightos::scheduler::CooperativeScheduler;
-    CooperativeScheduler<2> sched{};
     foundation::u32 a_count = 0;
     foundation::u32 b_count = 0;
-    const auto a = sched.add_task(inc_counter, &a_count, {"a", 1});
-    const auto b = sched.add_task(inc_counter, &b_count, {"b", 1});
+    const auto a = self_test_sched.add_task(inc_counter, &a_count, {"a", 1});
+    const auto b = self_test_sched.add_task(inc_counter, &b_count, {"b", 1});
     if (!a.ok() || !b.ok()) {
         return false;
     }
-    if (sched.run_steps(4) != 4 || a_count != 2 || b_count != 2 || sched.total_dispatches() != 4) {
+    if (self_test_sched.run_steps(4) != 4 || a_count != 2 || b_count != 2 || self_test_sched.total_dispatches() != 4) {
         return false;
     }
-    return sched.complete_task(a.value) == foundation::Status::ok &&
-           sched.complete_task(b.value) == foundation::Status::ok &&
-           sched.active_count() == 0;
+    return self_test_sched.complete_task(a.value) == foundation::Status::ok &&
+           self_test_sched.complete_task(b.value) == foundation::Status::ok &&
+           self_test_sched.active_count() == 0;
 }
 
 void halt() noexcept {
