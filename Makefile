@@ -16,9 +16,10 @@ drone-os:
 	$(ARM_CXX) $(ARM_FLAGS) -Ishared/include -Idrone-os/include -Idrone-os -c drone-os/tests/foundation_headers_check.cpp -o build/drone-os/foundation_headers.o
 drone-os-kernel:
 	mkdir -p build/drone-os
+	$(ARM_CC) -ffreestanding -c drone-os/arch/aarch64/exceptions.S -o build/drone-os/exceptions.o
 	$(ARM_CC) -ffreestanding -c drone-os/arch/aarch64/entry.S -o build/drone-os/entry.o
 	$(ARM_CXX) $(ARM_FLAGS) -fno-pic -Ishared/include -Idrone-os/include -Idrone-os -c drone-os/kernel/kmain.cpp -o build/drone-os/kmain.o
-	$(ARM_CC) -nostdlib -static -Wl,--build-id=none -Wl,-T,drone-os/platform/qemu-virt/linker.ld -o build/drone-os/flightos-qemu-virt.elf build/drone-os/entry.o build/drone-os/kmain.o
+	$(ARM_CC) -nostdlib -static -Wl,--build-id=none -Wl,-T,drone-os/platform/qemu-virt/linker.ld -o build/drone-os/flightos-qemu-virt.elf build/drone-os/exceptions.o  build/drone-os/entry.o build/drone-os/kmain.o
 ground-os:
 	mkdir -p build/ground-os
 	$(ARM_CXX) $(ARM_FLAGS) -Ishared/include -c ground-os/kernel/probe.cpp -o build/ground-os/probe.o
