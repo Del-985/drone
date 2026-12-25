@@ -1,3 +1,4 @@
+#include "../drone-os/tests/diagnostic_contract.hpp"
 #include "version.hpp"
 #include "status.hpp"
 #include "text_view.hpp"
