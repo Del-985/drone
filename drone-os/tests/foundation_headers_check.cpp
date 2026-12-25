@@ -16,6 +16,8 @@
 #include "memory/fixed_pool.hpp"
 #include "drivers/qemu_virt_irq.hpp"
 #include "scheduler/cooperative_scheduler.hpp"
+#include "ipc/message_channel.hpp"
+#include "services/service_registry.hpp"
 
 static_assert(foundation::major == 0 && foundation::minor == 2 && foundation::patch == 0);
 static_assert(foundation::checked_add(1, 2).ok());
