@@ -1,9 +1,11 @@
 #include "checked_math.hpp"
 #include "version.hpp"
 #include "drivers/pl011_uart.hpp"
+#include "drivers/qemu_virt_irq.hpp"
 #include "memory/bump_allocator.hpp"
 #include "memory/fixed_pool.hpp"
 #include "memory/region_map.hpp"
+#include "scheduler/cooperative_scheduler.hpp"
 
 static_assert(foundation::major == 0 && foundation::minor == 2);
 static_assert(foundation::checked_add(1, 2).ok());
@@ -14,6 +16,22 @@ extern "C" foundation::u8 _stack_bottom[];
 extern "C" foundation::u8 _stack_top[];
 extern "C" foundation::u8 _heap_start[];
 extern "C" foundation::u8 _heap_end[];
+
+extern "C" void flightos_install_vectors() noexcept;
+extern "C" void flightos_enable_irq() noexcept;
+extern "C" void flightos_disable_irq() noexcept;
+
+extern "C" void flightos_irq_dispatch() noexcept {
+    flightos::platform::qemu_virt::handle_irq();
+}
+
+extern "C" void flightos_exception_handler(
+    foundation::u64, foundation::u64, foundation::u64, foundation::u64) noexcept {
+    flightos::platform::qemu_virt::write_cstr("EXC: UNHANDLED\n");
+    for (;;) {
+        asm volatile("wfe");
+    }
+}
 
 namespace {
 
@@ -31,7 +49,6 @@ foundation::u64 address_of(const foundation::u8* symbol) noexcept {
 bool memory_self_test() noexcept {
     using flightos::memory::BumpAllocator;
     using flightos::memory::FixedPool;
-    using flightos::memory::MemoryRegion;
     using flightos::memory::RegionKind;
 
     const foundation::u64 kernel_start = address_of(_kernel_start);
@@ -44,29 +61,16 @@ bool memory_self_test() noexcept {
         return false;
     }
 
-    // The map and arena symbols describe QEMU virt only, not S32G3 memory or MMU mappings.
-    region_table[0].base = 0x09000000;
-    region_table[0].size = 0x1000;
-    region_table[0].kind = RegionKind::mmio;
-    region_table[0].name = {pl011_name, sizeof(pl011_name) - 1};
-    region_table[1].base = kernel_start;
-    region_table[1].size = kernel_end - kernel_start;
-    region_table[1].kind = RegionKind::kernel_image;
-    region_table[1].name = {kernel_name, sizeof(kernel_name) - 1};
-    region_table[2].base = stack_start;
-    region_table[2].size = stack_end - stack_start;
-    region_table[2].kind = RegionKind::stack;
-    region_table[2].name = {stack_name, sizeof(stack_name) - 1};
-    region_table[3].base = heap_start;
-    region_table[3].size = heap_end - heap_start;
-    region_table[3].kind = RegionKind::heap;
-    region_table[3].name = {heap_name, sizeof(heap_name) - 1};
+    // QEMU virt layout only, not S32G3 memory or MMU mappings.
+    region_table[0] = {0x09000000, 0x1000, RegionKind::mmio, {pl011_name, sizeof(pl011_name) - 1}};
+    region_table[1] = {kernel_start, kernel_end - kernel_start, RegionKind::kernel_image, {kernel_name, sizeof(kernel_name) - 1}};
+    region_table[2] = {stack_start, stack_end - stack_start, RegionKind::stack, {stack_name, sizeof(stack_name) - 1}};
+    region_table[3] = {heap_start, heap_end - heap_start, RegionKind::heap, {heap_name, sizeof(heap_name) - 1}};
     if (!flightos::memory::region_map_valid(region_table, 4)) {
         return false;
     }
 
-    const foundation::usize heap_capacity =
-        static_cast<foundation::usize>(heap_end - heap_start);
+    const foundation::usize heap_capacity = static_cast<foundation::usize>(heap_end - heap_start);
     BumpAllocator arena(_heap_start, heap_capacity);
     const auto first = arena.allocate(32, 16);
     const auto second = arena.allocate(64, 64);
@@ -82,15 +86,14 @@ bool memory_self_test() noexcept {
     }
 
     FixedPool<64, 8> pool{};
-    foundation::Result<void*> blocks[8];
-    for (foundation::usize index = 0; index < 8; ++index) {
-        blocks[index] = pool.allocate();
-        if (!blocks[index].ok()) {
+    foundation::Result<void*> blocks[8]{};
+    for (foundation::usize i = 0; i < 8; ++i) {
+        blocks[i] = pool.allocate();
+        if (!blocks[i].ok()) {
             return false;
         }
     }
-    if (pool.allocate().status != foundation::Status::insufficient_space ||
-        pool.in_use() != pool.capacity()) {
+    if (pool.allocate().status != foundation::Status::insufficient_space || pool.in_use() != pool.capacity()) {
         return false;
     }
     void* reusable = blocks[0].value;
@@ -98,16 +101,38 @@ bool memory_self_test() noexcept {
         return false;
     }
     const auto reused = pool.allocate();
-    if (!reused.ok() || reused.value != reusable ||
-        pool.deallocate(reused.value) != foundation::Status::ok) {
+    if (!reused.ok() || reused.value != reusable || pool.deallocate(reused.value) != foundation::Status::ok) {
         return false;
     }
-    for (foundation::usize index = 1; index < 8; ++index) {
-        if (pool.deallocate(blocks[index].value) != foundation::Status::ok) {
+    for (foundation::usize i = 1; i < 8; ++i) {
+        if (pool.deallocate(blocks[i].value) != foundation::Status::ok) {
             return false;
         }
     }
     return pool.in_use() == 0 && pool.available() == pool.capacity();
+}
+
+void inc_counter(void* ctx) noexcept {
+    foundation::u32* count = static_cast<foundation::u32*>(ctx);
+    *count += 1U;
+}
+
+bool scheduler_self_test() noexcept {
+    using flightos::scheduler::CooperativeScheduler;
+    CooperativeScheduler<2> sched{};
+    foundation::u32 a_count = 0;
+    foundation::u32 b_count = 0;
+    const auto a = sched.add_task(inc_counter, &a_count, {"a", 1});
+    const auto b = sched.add_task(inc_counter, &b_count, {"b", 1});
+    if (!a.ok() || !b.ok()) {
+        return false;
+    }
+    if (sched.run_steps(4) != 4 || a_count != 2 || b_count != 2 || sched.total_dispatches() != 4) {
+        return false;
+    }
+    return sched.complete_task(a.value) == foundation::Status::ok &&
+           sched.complete_task(b.value) == foundation::Status::ok &&
+           sched.active_count() == 0;
 }
 
 void halt() noexcept {
@@ -120,14 +145,34 @@ void halt() noexcept {
 
 extern "C" void flightos_kernel_main() {
     using flightos::platform::qemu_virt::write_cstr;
-
-    write_cstr("FlightOS 0.4.0-dev\n");
+    write_cstr("FlightOS 0.5.0-dev\n");
     write_cstr("TARGET: qemu-virt-aarch64\n");
     if (!memory_self_test()) {
         write_cstr("MEM: FAIL\n");
         halt();
     }
     write_cstr("MEM: OK\n");
+    flightos_install_vectors();
+    write_cstr("EXC: OK\n");
+    if (!flightos::platform::qemu_virt::init_gic_and_timer(100U)) {
+        write_cstr("TIMER: FAIL\n");
+        halt();
+    }
+    flightos_enable_irq();
+    for (foundation::u64 spin = 0; spin < 10000000ULL && flightos::platform::qemu_virt::timer_ticks() < 3U; ++spin) {
+        asm volatile("wfe");
+    }
+    flightos_disable_irq();
+    if (flightos::platform::qemu_virt::timer_ticks() < 3U) {
+        write_cstr("TIMER: FAIL\n");
+        halt();
+    }
+    write_cstr("TIMER: OK\n");
+    if (!scheduler_self_test()) {
+        write_cstr("SCHED: FAIL\n");
+        halt();
+    }
+    write_cstr("SCHED: OK\n");
     write_cstr("BOOT: OK\n");
     halt();
 }
