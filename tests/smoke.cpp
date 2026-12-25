@@ -1,3 +1,4 @@
+#include "../ground-os/tests/diagnostic_history_test.hpp"
 #include "../drone-os/tests/diagnostic_contract.hpp"
 #include "version.hpp"
 #include "status.hpp"
