@@ -1,3 +1,4 @@
+#include "../drone-os/tests/offline_review_test.hpp"
 #include "../drone-os/tests/diagnostic_summary_test.hpp"
 #include "../ground-os/tests/diagnostic_history_test.hpp"
 #include "../drone-os/tests/diagnostic_contract.hpp"
