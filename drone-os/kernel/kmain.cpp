@@ -6,6 +6,8 @@
 #include "memory/fixed_pool.hpp"
 #include "memory/region_map.hpp"
 #include "scheduler/cooperative_scheduler.hpp"
+#include "ipc/message_channel.hpp"
+#include "services/service_registry.hpp"
 
 static_assert(foundation::major == 0 && foundation::minor == 2);
 static_assert(foundation::checked_add(1, 2).ok());
@@ -26,6 +28,53 @@ extern "C" void flightos_irq_dispatch() noexcept {
 }
 
 namespace {
+flightos::ipc::MessageChannel<16, 2> self_test_channel;
+flightos::services::ServiceRegistry<2> self_test_registry;
+foundation::u64 self_test_service_acc = 0;
+
+foundation::Status test_svc_cb(void* ctx, foundation::u32 op, foundation::u64 arg) noexcept {
+    foundation::u64* acc = static_cast<foundation::u64*>(ctx);
+    if (op == 1U && acc != nullptr) {
+        *acc += arg;
+        return foundation::Status::ok;
+    }
+    return foundation::Status::out_of_range;
+}
+
+bool ipc_self_test() noexcept {
+    self_test_channel.reset();
+    const foundation::u8 tx[4] = {0x11, 0x22, 0x33, 0x44};
+    const auto seq = self_test_channel.send(1U, 7U, tx, 4U);
+    if (!seq.ok() || seq.value != 1U || self_test_channel.count() != 1U) {
+        return false;
+    }
+    flightos::ipc::MessageHeader hdr{};
+    foundation::u8 rx[4]{};
+    if (self_test_channel.receive(hdr, rx, 4U) != foundation::Status::ok) {
+        return false;
+    }
+    return hdr.sender == 1U && hdr.tag == 7U && hdr.sequence == 1U && hdr.length == 4U &&
+           rx[0] == 0x11 && rx[1] == 0x22 && rx[2] == 0x33 && rx[3] == 0x44 &&
+           self_test_channel.count() == 0U;
+}
+
+bool service_self_test() noexcept {
+    self_test_service_acc = 0;
+    const auto id = self_test_registry.register_service({"sys", 3}, test_svc_cb, &self_test_service_acc);
+    if (!id.ok()) {
+        return false;
+    }
+    const auto found = self_test_registry.find_by_name({"sys", 3});
+    if (!found.ok() || found.value != id.value) {
+        return false;
+    }
+    if (self_test_registry.invoke(id.value, 1U, 99U) != foundation::Status::ok || self_test_service_acc != 99U) {
+        return false;
+    }
+    return self_test_registry.stop_service(id.value) == foundation::Status::ok &&
+           self_test_registry.active_count() == 0U;
+}
+
 
 void write_hex64(foundation::u64 v) noexcept {
     constexpr char hex[] = "0123456789abcdef";
@@ -177,7 +226,7 @@ void halt() noexcept {
 
 extern "C" void flightos_kernel_main() {
     using flightos::platform::qemu_virt::write_cstr;
-    write_cstr("FlightOS 0.5.0-dev\n");
+    write_cstr("FlightOS 0.6.0-dev\n");
     write_cstr("TARGET: qemu-virt-aarch64\n");
     flightos_install_vectors();
     write_cstr("EXC: OK\n");
@@ -205,6 +254,16 @@ extern "C" void flightos_kernel_main() {
         halt();
     }
     write_cstr("SCHED: OK\n");
+    if (!ipc_self_test()) {
+        write_cstr("IPC: FAIL\n");
+        halt();
+    }
+    write_cstr("IPC: OK\n");
+    if (!service_self_test()) {
+        write_cstr("SVC: FAIL\n");
+        halt();
+    }
+    write_cstr("SVC: OK\n");
     write_cstr("BOOT: OK\n");
     halt();
 }
