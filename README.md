@@ -4,30 +4,32 @@ Experimental embedded operating systems research. No flight-ready software, oper
 
 ## Operating Systems
 
-- **FlightOS (`drone-os/`):** Experimental onboard operating system targeting the **NXP S32G-VNP-RDB3** (S32G3 family, ARM64 AArch64, little-endian). Current active version: `0.2.0-dev`.
+- **FlightOS (`drone-os/`):** Experimental onboard operating system, active version `0.3.0-dev`. Its initial executable image is for isolated QEMU `virt` testing; NXP S32G-VNP-RDB3 boot support is not implemented or verified.
 - **LandOS (`ground-os/`):** Independent ground monitoring operating system. **Suspended** until communications hardware is selected. Current version: `0.1.0` (do not modify without explicit authorization).
 
-## Current Status (`0.2.0-dev`)
+## Current Status (`0.3.0-dev`)
 
-- **Host-tested & CI-verified (`0.1.0` complete):** Build infrastructure, GCC/Clang host smoke tests, AArch64 freestanding compile checks, same-toolchain reproducibility check, and QEMU availability check. All 14 GitHub Actions runs on `main` through commit `f07c617` passed.
+- **Host-tested & CI-verified (`0.2.0` complete):** Shared foundation, GCC/Clang host smoke tests, freestanding AArch64 compile checks, and reproducibility check were verified at commit `2602ff9` / CI run #15.
+- **Experimental kernel (`0.3.0-dev`):** AArch64 startup, a minimal kernel entry, and PL011 output are built for direct QEMU `virt` ELF boot. QEMU execution is an isolated emulator check only; it does not imply S32G3 boot compatibility.
 - **Implemented (offline / header-only):** Shared C++20 utilities under `shared/include/` (`0.2.0`), offline diagnostic record contracts, telemetry schema, and 100 value-initialized offline administrative/diagnostic/maintenance counters (not live flight telemetry).
-- **Not implemented:** Executable kernel, startup initialization, runtime memory management, scheduling, interrupt handling, device drivers, live telemetry, live communications, QEMU guest boot, or physical S32G3 hardware execution.
+- **Not implemented:** Runtime memory management, scheduling, interrupt handling, production device drivers, live telemetry, live communications, or physical S32G3 hardware execution.
 
 ## Build & Verification Commands
 
 ```sh
 make test                          # Host C++20 smoke tests (GCC by default)
 make test HOST_CXX=clang++         # Host C++20 smoke tests (Clang)
-make arm-check                     # Freestanding AArch64 compile checks (drone-os & ground-os)
+make arm-check                     # Freestanding checks, including the QEMU virt ELF
 sh tools/check-reproducibility.sh  # Same-toolchain clean-build object comparison
+sh tools/test-qemu-boot.sh         # Direct ELF boot smoke test on QEMU virt
 sh tools/check-emulator.sh         # Verifies qemu-system-aarch64 and generic virt machine availability
 ```
 
 Verification levels are kept distinct:
 - **Host tests** validate portable logic on the development/CI host only.
-- **AArch64 compile checks** compile freestanding `.o` objects (`probe.o` and `foundation_headers.o`) without linking a bootable kernel.
-- **QEMU checks** confirm emulator availability only; no guest boot test exists yet.
-- **Hardware testing** has not been performed.
+- **AArch64 checks** compile freestanding probe/header objects and link `flightos-qemu-virt.elf`.
+- **QEMU boot check** runs that ELF directly with QEMU `virt` and checks UART markers. This is not a custom bootloader or an S32G3 hardware test.
+- **NXP S32G-VNP-RDB3 testing** has not been performed; hardware boot support is not implemented or claimed.
 
 ## Documentation
 

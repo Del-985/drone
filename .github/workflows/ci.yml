@@ -12,4 +12,5 @@ jobs:
       - run: make clean && make test HOST_CXX=clang++
       - run: make arm-check
       - run: sh tools/check-reproducibility.sh
+      - run: sh tools/test-qemu-boot.sh
       - run: sh tools/check-emulator.sh

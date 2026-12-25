@@ -1,4 +1,4 @@
-# Shared Foundation (`0.2.0-dev`)
+# Shared Foundation (`0.2.0`)
 
 Portable, dependency-free C++20 header-only utilities under `shared/include/` shared by independent OS components without dynamic allocation, exceptions, or RTTI.
 
@@ -16,13 +16,14 @@ Portable, dependency-free C++20 header-only utilities under `shared/include/` sh
 
 ## Version Alignment
 
-- Root `VERSION`: `0.2.0-dev`
-- FlightOS `drone-os/VERSION`: `0.2.0-dev`
+- Root `VERSION`: `0.3.0-dev` (current FlightOS development baseline)
+- FlightOS `drone-os/VERSION`: `0.3.0-dev`
 - LandOS `ground-os/VERSION`: `0.1.0` (suspended / untouched)
 - `shared/include/version.hpp`: `0.2.0`
 
 ## Verification Status
 
-- **Host tests (`make test`):** Verified passing on GCC and Clang in GitHub Actions CI (14/14 runs through commit `f07c617`). Host tests cover bounds, overflow, zero-capacity constraints, and invalid text views, and are now decoupled from suspended `ground-os/` tests.
-- **Freestanding AArch64 compile check (`make arm-check`):** `drone-os/tests/foundation_headers_check.cpp` compiles all 7 `shared/include/` headers and all 5 `drone-os/include/` offline headers under `-std=c++20 -Wall -Wextra -Wpedantic -Werror -ffreestanding -fno-exceptions -fno-rtti`. Requires CI verification after commit.
+- **Host tests (`make test`):** Verified passing on GCC and Clang in GitHub Actions CI through commit `2602ff9` (run #15). Host tests cover bounds, overflow, zero-capacity constraints, and invalid text views, and are decoupled from suspended `ground-os/` tests.
+- **Freestanding AArch64 compile check (`make arm-check`):** `drone-os/tests/foundation_headers_check.cpp` compiles all 7 `shared/include/` headers and all 5 `drone-os/include/` offline headers under `-std=c++20 -Wall -Wextra -Wpedantic -Werror -ffreestanding -fno-exceptions -fno-rtti`.
+- The foundation is used by FlightOS's `0.3.0-dev` kernel, whose direct-load ELF and PL011 output are specific to QEMU `virt`; no NXP S32G-VNP-RDB3 boot compatibility or hardware execution is claimed.
 - **QEMU / Hardware:** Not applicable to header-only utilities; no guest boot or hardware execution is claimed.

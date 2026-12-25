@@ -2,6 +2,21 @@
 
 All notable changes to this repository are recorded here. Documentation tracks verified implementation state only.
 
+## [0.3.0-dev] - 2026-12-25 (QEMU Experimental Kernel Foundation)
+
+### Added
+- Added an AArch64 startup entry, QEMU `virt` linker layout, minimal QEMU PL011 UART output, and a kernel entry that prints the `0.3.0-dev` boot banner.
+- Added a direct ELF boot smoke test for QEMU `virt` and included the ELF in clean-build reproducibility checks and GitHub Actions.
+
+### Changed
+- Bumped root `VERSION` and `drone-os/VERSION` to `0.3.0-dev`; retained the shared foundation at `0.2.0` and LandOS at `0.1.0`.
+- Marked the `0.2.0` shared foundation complete at commit `2602ff9` / CI run #15 and the experimental kernel foundation active.
+- Documented that QEMU `virt` execution does not establish NXP S32G-VNP-RDB3 compatibility. S32G3 boot support and physical execution remain unimplemented and unverified.
+
+### Verification
+- Run `make arm-check`, `sh tools/check-reproducibility.sh`, and `sh tools/test-qemu-boot.sh` for the cross-build, repeatability, and QEMU boot checks.
+- The QEMU ELF is loaded directly with QEMU `-kernel`; no custom bootloader is introduced.
+
 ## [0.2.0-dev] - 2026-12-25 (Corrective Baseline Alignment)
 
 ### Changed
