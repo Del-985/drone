@@ -4,6 +4,7 @@
 #include "../drone-os/tests/offline_review_test.hpp"
 #include "../drone-os/tests/diagnostic_summary_test.hpp"
 #include "../drone-os/tests/memory_test.hpp"
+#include "../drone-os/tests/scheduler_test.hpp"
 #include "../drone-os/tests/diagnostic_contract.hpp"
 #include "version.hpp"
 #include "status.hpp"
@@ -32,5 +33,6 @@ constexpr bool array_test() {
 static_assert(array_test());
 int main() {
     return array_test() && flightos::tests::memory_test() &&
+        flightos::tests::run_scheduler_tests() &&
         equal({"monitor",7},{"monitor",7}) ? 0 : 1;
 }
