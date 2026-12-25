@@ -1,3 +1,4 @@
+#include "../drone-os/tests/offline_dictionary_test.hpp"
 #include "../drone-os/tests/telemetry_schema_test.hpp"
 #include "../drone-os/tests/interface_boundary_test.hpp"
 #include "../drone-os/tests/offline_review_test.hpp"
