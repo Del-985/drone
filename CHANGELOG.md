@@ -2,6 +2,25 @@
 
 All notable changes to this repository are recorded here. Documentation tracks verified implementation state only.
 
+## [0.4.0-dev] - 2026-12-25 (Experimental Memory Architecture)
+
+### Added
+- Added a checked static memory-region map, bounded aligned bump allocator, and bitmap-backed fixed-block pool using only the shared foundation primitives.
+- Added host tests for valid/invalid regions, overlap boundaries, allocator alignment/exhaustion/reset, and pool allocation/reuse/rejection cases.
+- Extended the freestanding header check and QEMU `virt` boot self-test to validate the linker-defined kernel, stack, heap, and PL011 regions and exercise both allocators.
+- Reserved a 64 KiB static arena in the QEMU `virt` linker layout and added the `MEM: OK` boot marker.
+
+### Changed
+- Bumped root `VERSION` and `drone-os/VERSION` to `0.4.0-dev`; kept the shared foundation at `0.2.0` and LandOS at `0.1.0`.
+- Marked `0.3.0` complete at commit `97e7361` / CI run #16 and `0.4.0-dev` active.
+- Updated the QEMU boot smoke test to require the memory self-test marker.
+
+### Scope
+- Region, heap, stack, and MMIO addresses are for QEMU `virt` only. No MMU/page tables or NXP S32G-VNP-RDB3 memory-map integration is implemented or claimed.
+
+### Verification
+- Run `make test`, `make arm-check`, `sh tools/check-reproducibility.sh`, and `sh tools/test-qemu-boot.sh`.
+
 ## [0.3.0-dev] - 2026-12-25 (QEMU Experimental Kernel Foundation)
 
 ### Added

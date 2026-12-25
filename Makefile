@@ -13,7 +13,7 @@ arm-check: drone-os ground-os drone-os-kernel
 drone-os:
 	mkdir -p build/drone-os
 	$(ARM_CXX) $(ARM_FLAGS) -Ishared/include -c drone-os/kernel/probe.cpp -o build/drone-os/probe.o
-	$(ARM_CXX) $(ARM_FLAGS) -Ishared/include -Idrone-os/include -c drone-os/tests/foundation_headers_check.cpp -o build/drone-os/foundation_headers.o
+	$(ARM_CXX) $(ARM_FLAGS) -Ishared/include -Idrone-os/include -Idrone-os -c drone-os/tests/foundation_headers_check.cpp -o build/drone-os/foundation_headers.o
 drone-os-kernel:
 	mkdir -p build/drone-os
 	$(ARM_CC) -ffreestanding -c drone-os/arch/aarch64/entry.S -o build/drone-os/entry.o

@@ -4,15 +4,16 @@ Experimental embedded operating systems research. No flight-ready software, oper
 
 ## Operating Systems
 
-- **FlightOS (`drone-os/`):** Experimental onboard operating system, active version `0.3.0-dev`. Its initial executable image is for isolated QEMU `virt` testing; NXP S32G-VNP-RDB3 boot support is not implemented or verified.
+- **FlightOS (`drone-os/`):** Experimental onboard operating system, active version `0.4.0-dev`. Its memory architecture and executable image are for isolated QEMU `virt` testing; NXP S32G-VNP-RDB3 memory integration is not implemented or verified.
 - **LandOS (`ground-os/`):** Independent ground monitoring operating system. **Suspended** until communications hardware is selected. Current version: `0.1.0` (do not modify without explicit authorization).
 
-## Current Status (`0.3.0-dev`)
+## Current Status (`0.4.0-dev`)
 
 - **Host-tested & CI-verified (`0.2.0` complete):** Shared foundation, GCC/Clang host smoke tests, freestanding AArch64 compile checks, and reproducibility check were verified at commit `2602ff9` / CI run #15.
-- **Experimental kernel (`0.3.0-dev`):** AArch64 startup, a minimal kernel entry, and PL011 output are built for direct QEMU `virt` ELF boot. QEMU execution is an isolated emulator check only; it does not imply S32G3 boot compatibility.
+- **Experimental kernel (`0.3.0-dev`):** AArch64 startup, a minimal kernel entry, and PL011 output are built for direct QEMU `virt` ELF boot, verified at commit `97e7361` / CI run #16.
+- **Memory architecture (`0.4.0-dev`):** A static non-overlapping region map, bounded bump allocator, and fixed-block pool are tested on the host and by the QEMU `virt` kernel self-test. The QEMU linker arena and PL011 map are emulator-specific.
 - **Implemented (offline / header-only):** Shared C++20 utilities under `shared/include/` (`0.2.0`), offline diagnostic record contracts, telemetry schema, and 100 value-initialized offline administrative/diagnostic/maintenance counters (not live flight telemetry).
-- **Not implemented:** Runtime memory management, scheduling, interrupt handling, production device drivers, live telemetry, live communications, or physical S32G3 hardware execution.
+- **Not implemented:** MMU support, page tables, general-purpose runtime memory management, scheduling, interrupt handling, production device drivers, live telemetry, live communications, or physical S32G3 memory integration/hardware execution.
 
 ## Build & Verification Commands
 
@@ -29,6 +30,7 @@ Verification levels are kept distinct:
 - **Host tests** validate portable logic on the development/CI host only.
 - **AArch64 checks** compile freestanding probe/header objects and link `flightos-qemu-virt.elf`.
 - **QEMU boot check** runs that ELF directly with QEMU `virt` and checks UART markers. This is not a custom bootloader or an S32G3 hardware test.
+- **Memory map scope:** The region table and arena addresses describe the QEMU `virt` machine only; they are not an NXP S32G-VNP-RDB3 map. MMU/page-table and S32G3 memory integration are not implemented.
 - **NXP S32G-VNP-RDB3 testing** has not been performed; hardware boot support is not implemented or claimed.
 
 ## Documentation

@@ -3,6 +3,7 @@
 #include "../drone-os/tests/interface_boundary_test.hpp"
 #include "../drone-os/tests/offline_review_test.hpp"
 #include "../drone-os/tests/diagnostic_summary_test.hpp"
+#include "../drone-os/tests/memory_test.hpp"
 #include "../drone-os/tests/diagnostic_contract.hpp"
 #include "version.hpp"
 #include "status.hpp"
@@ -29,4 +30,7 @@ constexpr bool array_test() {
         a.get(1).value==42;
 }
 static_assert(array_test());
-int main() { return array_test() && equal({"monitor",7},{"monitor",7}) ? 0 : 1; }
+int main() {
+    return array_test() && flightos::tests::memory_test() &&
+        equal({"monitor",7},{"monitor",7}) ? 0 : 1;
+}
