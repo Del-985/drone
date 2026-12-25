@@ -1,6 +1,6 @@
 #pragma once
 
-#include "scheduler/cooperative_scheduler.hpp"
+#include "../scheduler/cooperative_scheduler.hpp"
 
 namespace flightos::tests {
 
