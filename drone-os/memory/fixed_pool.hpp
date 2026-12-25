@@ -25,6 +25,12 @@ class FixedPool {
         BlockCount / 8 + (BlockCount % 8 != 0);
 
 public:
+    FixedPool() noexcept : in_use_(0) {
+        for (foundation::usize index = 0; index < bitmap_size; ++index) {
+            occupied_[index] = 0;
+        }
+    }
+
     foundation::Result<void*> allocate() noexcept {
         for (foundation::usize index = 0; index < BlockCount; ++index) {
             if (!occupied(index)) {
@@ -79,9 +85,9 @@ private:
         }
     }
 
-    alignas(alignment) foundation::u8 storage_[storage_size]{};
-    foundation::u8 occupied_[bitmap_size]{};
-    foundation::usize in_use_{};
+    alignas(alignment) foundation::u8 storage_[storage_size];
+    foundation::u8 occupied_[bitmap_size];
+    foundation::usize in_use_;
 };
 
 }
