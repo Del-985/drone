@@ -62,10 +62,22 @@ bool memory_self_test() noexcept {
     }
 
     // QEMU virt layout only, not S32G3 memory or MMU mappings.
-    region_table[0] = {0x09000000, 0x1000, RegionKind::mmio, {pl011_name, sizeof(pl011_name) - 1}};
-    region_table[1] = {kernel_start, kernel_end - kernel_start, RegionKind::kernel_image, {kernel_name, sizeof(kernel_name) - 1}};
-    region_table[2] = {stack_start, stack_end - stack_start, RegionKind::stack, {stack_name, sizeof(stack_name) - 1}};
-    region_table[3] = {heap_start, heap_end - heap_start, RegionKind::heap, {heap_name, sizeof(heap_name) - 1}};
+    region_table[0].base = 0x09000000;
+    region_table[0].size = 0x1000;
+    region_table[0].kind = RegionKind::mmio;
+    region_table[0].name = {pl011_name, sizeof(pl011_name) - 1};
+    region_table[1].base = kernel_start;
+    region_table[1].size = kernel_end - kernel_start;
+    region_table[1].kind = RegionKind::kernel_image;
+    region_table[1].name = {kernel_name, sizeof(kernel_name) - 1};
+    region_table[2].base = stack_start;
+    region_table[2].size = stack_end - stack_start;
+    region_table[2].kind = RegionKind::stack;
+    region_table[2].name = {stack_name, sizeof(stack_name) - 1};
+    region_table[3].base = heap_start;
+    region_table[3].size = heap_end - heap_start;
+    region_table[3].kind = RegionKind::heap;
+    region_table[3].name = {heap_name, sizeof(heap_name) - 1};
     if (!flightos::memory::region_map_valid(region_table, 4)) {
         return false;
     }
@@ -86,7 +98,7 @@ bool memory_self_test() noexcept {
     }
 
     FixedPool<64, 8> pool{};
-    foundation::Result<void*> blocks[8]{};
+    foundation::Result<void*> blocks[8];
     for (foundation::usize i = 0; i < 8; ++i) {
         blocks[i] = pool.allocate();
         if (!blocks[i].ok()) {
@@ -147,13 +159,13 @@ extern "C" void flightos_kernel_main() {
     using flightos::platform::qemu_virt::write_cstr;
     write_cstr("FlightOS 0.5.0-dev\n");
     write_cstr("TARGET: qemu-virt-aarch64\n");
+    flightos_install_vectors();
+    write_cstr("EXC: OK\n");
     if (!memory_self_test()) {
         write_cstr("MEM: FAIL\n");
         halt();
     }
     write_cstr("MEM: OK\n");
-    flightos_install_vectors();
-    write_cstr("EXC: OK\n");
     if (!flightos::platform::qemu_virt::init_gic_and_timer(100U)) {
         write_cstr("TIMER: FAIL\n");
         halt();
