@@ -1,0 +1,13 @@
+name: Build checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y g++-aarch64-linux-gnu
+      - run: make test
+      - run: make clean && make test HOST_CXX=clang++
+      - run: make arm-check

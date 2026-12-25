@@ -1,0 +1,19 @@
+HOST_CXX ?= c++
+ARM_CXX ?= aarch64-linux-gnu-g++
+FLAGS := -std=c++20 -Wall -Wextra -Wpedantic -Werror
+ARM_FLAGS := $(FLAGS) -ffreestanding -fno-exceptions -fno-rtti
+.PHONY: all test arm-check drone-os ground-os clean
+all: test
+test:
+	mkdir -p build
+	$(HOST_CXX) $(FLAGS) -Ishared/include tests/smoke.cpp -o build/smoke
+	./build/smoke
+arm-check: drone-os ground-os
+drone-os:
+	mkdir -p build/drone-os
+	$(ARM_CXX) $(ARM_FLAGS) -Ishared/include -c drone-os/kernel/probe.cpp -o build/drone-os/probe.o
+ground-os:
+	mkdir -p build/ground-os
+	$(ARM_CXX) $(ARM_FLAGS) -Ishared/include -c ground-os/kernel/probe.cpp -o build/ground-os/probe.o
+clean:
+	rm -rf build
