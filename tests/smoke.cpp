@@ -6,6 +6,7 @@
 #include "../drone-os/tests/memory_test.hpp"
 #include "../drone-os/tests/scheduler_test.hpp"
 #include "../drone-os/tests/diagnostic_contract.hpp"
+#include "../drone-os/tests/system_interfaces_test.hpp"
 #include "version.hpp"
 #include "status.hpp"
 #include "text_view.hpp"
@@ -34,5 +35,6 @@ static_assert(array_test());
 int main() {
     return array_test() && flightos::tests::memory_test() &&
         flightos::tests::run_scheduler_tests() &&
+flightos::tests::run_system_interfaces_tests() &&
         equal({"monitor",7},{"monitor",7}) ? 0 : 1;
 }
