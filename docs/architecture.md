@@ -1,12 +1,35 @@
 # Architecture
 
-Independent experimental Drone RTOS and dedicated Ground OS kernels; shared portable utilities only. Neither kernel may import the other. AArch64 little-endian is the initial target. C++20, C17 and assembly are permitted. Production code has no third-party application dependencies; established cryptography and required firmware are explicit exceptions. Development tools are permitted. Native graphics are planned for Ground OS.
+## Operating System Separation
 
-## Engineering rules
-Use strict compiler warnings, explicit error handling, bounded resources, portable interfaces and independent tests. Keep experimental code isolated from flight-critical hardware. Independent safety review is required before any aviation use.
+The repository contains two independent experimental operating systems sharing only architecture-independent utilities under `shared/include/`. Neither OS may import the other's kernel or internal headers.
 
-## Verification
-Host smoke tests use GCC and Clang. Cross-compilation checks use GCC for AArch64. Reproducibility checks compare clean builds of both object scaffolds using the same toolchain and checkout. QEMU checks verify emulator availability and the generic virt machine; no guest boot is claimed.
+- **FlightOS (`drone-os/`):** Experimental onboard operating system. Active development version: `0.2.0-dev`.
+- **LandOS (`ground-os/`):** Independent ground monitoring operating system. Suspended at `0.1.0` until communications hardware is selected.
 
-## Release criteria
-Infrastructure release requires successful CI, documented boundaries, independent compile targets and reproducibility checks. Boot images, hardware validation, operational safety and full cross-environment reproducibility remain future work.
+Directory names (`drone-os/`, `ground-os/`) and Make targets (`drone-os`, `ground-os`) are preserved.
+
+## Target Hardware & Toolchain
+
+- **Selected FlightOS board:** NXP S32G-VNP-RDB3 (S32G3 processor family).
+- **Architecture:** ARM64 AArch64, little-endian.
+- **Languages:** C++20 primary; C17 and assembly where appropriate.
+- **Compilation:** Freestanding (`-ffreestanding -fno-exceptions -fno-rtti`), strict warnings (`-Wall -Wextra -Wpedantic -Werror`).
+- **Build & verification tools:** GNU Make, GCC, Clang, QEMU, GitHub Actions.
+- **Dependencies:** Minimal third-party production dependencies; established cryptography and required manufacturer firmware are explicit exceptions.
+- **Boot strategy:** Custom bootloader development is explicitly canceled. Manufacturer-provided boot infrastructure is retained; compatibility with the experimental kernel is unverified.
+
+## Engineering Priorities
+
+- Redundancy, robustness, durability, reliability, maintainability, and deterministic behavior where applicable.
+- Comprehensive automated testing, explicit error handling, bounded resources, and portable interfaces.
+- **Availability target:** `99.999%` is an aspirational engineering target to evaluate, **not** an achieved reliability figure.
+- **Telemetry distinction:** The existing 100-field dictionary under `drone-os/include/offline_telemetry_dictionary.hpp` holds value-initialized offline administrative, diagnostic, and maintenance counters (`Validity::unavailable`). It does **not** represent live flight telemetry.
+
+## Verification Tiers
+
+1. **Host testing (`make test`):** Compiles and runs C++20 tests on the host using GCC and Clang (currently decoupled from suspended `ground-os/` tests).
+2. **AArch64 compile checks (`make arm-check`):** Cross-compiles freestanding objects (`probe.o` and `foundation_headers.o` for `drone-os`; `probe.o` for `ground-os`). Does not link an executable kernel.
+3. **Reproducibility checks (`tools/check-reproducibility.sh`):** Byte-for-byte comparison of clean-build `.o` outputs using the same toolchain and checkout.
+4. **Emulator checks (`tools/check-emulator.sh`):** Verifies `qemu-system-aarch64` availability and the generic `virt` machine only; no guest boot test exists yet.
+5. **Hardware testing:** Not yet performed.

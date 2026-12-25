@@ -3,15 +3,15 @@
 #include "../drone-os/tests/interface_boundary_test.hpp"
 #include "../drone-os/tests/offline_review_test.hpp"
 #include "../drone-os/tests/diagnostic_summary_test.hpp"
-#include "../ground-os/tests/diagnostic_history_test.hpp"
 #include "../drone-os/tests/diagnostic_contract.hpp"
 #include "version.hpp"
 #include "status.hpp"
 #include "text_view.hpp"
 #include "checked_math.hpp"
 #include "fixed_array.hpp"
+// LandOS (ground-os/) tests are suspended and intentionally decoupled from this host smoke runner.
 using namespace foundation;
-static_assert(major == 0 && minor == 2);
+static_assert(major == 0 && minor == 2 && patch == 0);
 static_assert(equal({"abc",3},{"abc",3}));
 static_assert(!equal({"abc",3},{"abd",3}));
 static_assert(!equal({nullptr,1},{nullptr,1}));
