@@ -1,10 +1,25 @@
 #include "version.hpp"
 #include "status.hpp"
 #include "text_view.hpp"
+#include "checked_math.hpp"
+#include "fixed_array.hpp"
 using namespace foundation;
 static_assert(major == 0 && minor == 2);
 static_assert(equal({"abc",3},{"abc",3}));
 static_assert(!equal({"abc",3},{"abd",3}));
 static_assert(!equal({nullptr,1},{nullptr,1}));
 static_assert(equal({nullptr,0},{"",0}));
-int main() { return equal({"monitor",7},{"monitor",7}) && Status::ok != Status::out_of_range ? 0 : 1; }
+static_assert(checked_add(UINT64_MAX,1).status == Status::out_of_range);
+static_assert(checked_add(UINT64_MAX,0).value == UINT64_MAX);
+static_assert(checked_multiply(UINT64_MAX,2).status == Status::out_of_range);
+static_assert(checked_multiply(0,UINT64_MAX).value == 0);
+static_assert(checked_multiply(3,7).value == 21);
+constexpr bool array_test() {
+    FixedArray<u32,2> a{};
+    return a.size()==2 && a.get(0).value==0 &&
+        a.set(1,42)==Status::ok && a.get(1).value==42 &&
+        a.set(2,99)==Status::out_of_range && !a.get(2).ok() &&
+        a.get(1).value==42;
+}
+static_assert(array_test());
+int main() { return array_test() && equal({"monitor",7},{"monitor",7}) ? 0 : 1; }
