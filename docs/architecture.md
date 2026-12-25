@@ -51,3 +51,16 @@ Directory names (`drone-os/`, `ground-os/`) and Make targets (`drone-os`, `groun
 5. **QEMU boot check (`tools/test-qemu-boot.sh`):** Boots the ELF directly with QEMU `virt` and checks its PL011 output and bounded memory self-test. This verifies only the emulator configuration.
 6. **Emulator availability (`tools/check-emulator.sh`):** Verifies `qemu-system-aarch64` availability and the generic `virt` machine.
 7. **Hardware testing:** Not yet performed. No S32G3 memory-map, MMU, boot, or hardware compatibility is claimed.
+
+## Communications Hardware Candidate (`0.8.0`)
+
+Verified from FCC ID `RI7FN990A40` filing (`https://fccid.io/RI7FN990A40/User-Manual/User-Manual-8494474`): **Telit Cinterion FN990 Family Hardware Design Guide**, `1VV0301752 Rev 12` (`2025-07-14`, 80 pages, FCC Document ID `8494474`, SHA-256 `62d3d7c3c095d1bd9985bca2a2a15014bc01dcf1effe6fc6a490ae55214fdcae`).
+
+- **Module:** Telit Cinterion `FN990A40`, M.2 3052 (`52 × 30 × 2.25 mm`, `8.2 g`), 5G NR Sub-6 (FR1) / LTE / WCDMA + GNSS.
+- **Host interfaces:** **USB 3.1 Gen 2** or **PCIe Gen 3** (selected via `Pin 20: USB_PCIE_SWITCH`, 1.8 V). No standalone UART data bus is provided in the host interface switch table; direct freestanding FlightOS integration requires a USB or PCIe host stack (or an intermediate bridge during early experiments).
+- **Auxiliary / control:** `I2C`, `I2S`, `2× USIM` (`1.8 V / 2.95 V`) + optional `eSIM`, `FULL_CARD_POWER_OFF_N` (pin 6), `SYS_RESIN_N` (pin 67), `W_DISABLE_N`, `WAKE_ON_WAN_N`, `LED`, `DPR`.
+- **Power:** `VPH_PWR` nominal `3.3 V` (`3.135–4.4 V`), max `30 mV` ripple, `3.3 V @ 4 A` peak budget. Typical currents: `35 mA` idle (USB), `< 3 mA` airplane, `1000 mA` LTE, `900–2000 mA` 5G NSA, up to `2400–2600 mA` peak on `n41` PC2/PC1.5.
+- **RF & GNSS:** `4× MHF-4` cellular ports (`ANT 0–3`) + `1× MHF-4` dedicated GNSS port (`ANT 4`, `50 Ω`, `3.1 V` active bias; GPS/GLONASS/BeiDou/Galileo `1559–1606 MHz`). Full pin-by-pin table (p. 20) and `ANT 1–3` per-band mappings remain to be reviewed before hardware layout.
+- **Operating temperature:** `-20°C to +55°C` (3GPP compliant, full functionality); `-40°C to +85°C` (full cellular with slight deviations; GNSS affected below `-30°C`).
+- **Protocol implications (`0.8.0`):** Design framing as a **transport-agnostic, packet-switched, MTU-safe** protocol with sequence numbers, integrity checks, and bounded loss/jitter/handover handling. A single cellular modem cannot meet the aspirational `99.999%` availability target alone; keep the link layer ready for redundant transports.
+- **Regulatory caveat:** FCC Single Modular Approval (`47 CFR Parts 2, 15, 22, 24, 27, 90, 96`) covers OEM **mobile stand-alone** integration only (20 cm minimum separation, no co-location without additional testing). It does **not** authorize airborne cellular operation.
