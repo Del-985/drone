@@ -1,5 +1,6 @@
 #pragma once
 #include "s32g3.hpp"
+#include "bus.hpp"
 
 namespace flightos::pcie::s32g3 {
 // The callbacks must provide ordered device accesses, recoverable fault handling,
@@ -40,6 +41,11 @@ inline constexpr u32 atu_stride = 0x200, atu_ctrl1 = 0, atu_ctrl2 = 4,
     atu_target_lo = 0x14, atu_target_hi = 0x18, atu_limit_hi = 0x20;
 inline constexpr u32 atu_enable = 1U<<31, cfg0_tlp_type = 4;
 
+struct MemoryBinding {
+    MemoryWindow window{};
+    u64 parent_base{};
+    u8 region{};
+};
 struct PreparedPort {
     Resources resources{};
     u8 root_bus{}, secondary{}, outbound_region{}, outbound_count{};
@@ -48,6 +54,7 @@ struct PreparedPort {
     u64 parent_config_base{};
     u32 region_alignment{};
     bool unrolled_with_upper_limit{};
+    MemoryBinding memory{}; // optional, independently reserved outbound region
 };
 constexpr bool valid_region(Region r,u64 need) noexcept {
     return r.base && !(r.base & 3) && r.length >= need &&
@@ -77,6 +84,24 @@ constexpr bool valid_binding(const PreparedPort& p) noexcept {
     return true;
 }
 
+constexpr bool valid_memory_binding(const PreparedPort& p) noexcept {
+    const auto& m=p.memory; const auto& w=m.window;
+    constexpr u64 granularity=1ULL<<20;
+    if (!valid_binding(p) || !valid_window(w) || !w.pci_base || !w.cpu_base || !m.parent_base ||
+        w.pci_base>= (1ULL<<32) || w.bytes>(1ULL<<32)-w.pci_base ||
+        (w.pci_base&(granularity-1)) || (w.bytes&(granularity-1)) ||
+        (w.cpu_base&(p.region_alignment-1)) || (m.parent_base&(p.region_alignment-1)) ||
+        m.parent_base>UINT64_MAX-(w.bytes-1) ||
+        (m.parent_base>>32)!=((m.parent_base+w.bytes-1)>>32) ||
+        m.region==p.outbound_region || m.region>=p.outbound_count ||
+        p.resources.atu.length<static_cast<u64>(m.region)*atu_stride+atu_limit_hi+4)
+        return false;
+    const Region cpu{w.cpu_base,w.bytes};
+    const Region checked[]={p.resources.dbi,p.resources.control,p.resources.atu,p.resources.config};
+    for (const auto& r:checked) if (!disjoint(cpu,r)) return false;
+    return disjoint({m.parent_base,w.bytes},{p.parent_config_base,p.region_alignment});
+}
+
 enum class PortPhase : u8 { idle, training, settling, ready, failed, quarantined };
 enum class PortFault : u8 { none, invalid_binding, not_quiescent, registers, training_timeout,
     clock_regression, link_lost, atu_timeout, atu_not_owned, configuration_io, cancelled };
@@ -87,6 +112,7 @@ class RootPortSession {
     PortPhase phase_{PortPhase::idle};
     PortFault fault_{PortFault::none};
     u64 start_ms_{}, last_ms_{}, up_ms_{}, timeout_ms_{};
+    bool memory_active_{};
     // Caller must not mutate or destroy the session concurrently with a read.
     // Lifecycle methods and reads use the same platform lock.
     static constexpr u32 settle_ms = 100;
@@ -102,9 +128,10 @@ class RootPortSession {
     }
     u64 ctrl(u32 offset) const noexcept { return port_.resources.control.base+offset; }
     u64 dbi(u32 offset) const noexcept { return port_.resources.dbi.base+offset; }
-    u64 atu(u32 offset) const noexcept {
-        return port_.resources.atu.base+static_cast<u64>(port_.outbound_region)*atu_stride+offset;
+    u64 atu_at(u8 region,u32 offset) const noexcept {
+        return port_.resources.atu.base+static_cast<u64>(region)*atu_stride+offset;
     }
+    u64 atu(u32 offset) const noexcept { return atu_at(port_.outbound_region,offset); }
     bool observe_link(bool& up) const noexcept {
         u32 value{};
         if (!reg(dbi(port_debug1),value)) return false;
@@ -118,51 +145,96 @@ class RootPortSession {
         return put(ctrl(general_control3),value) && reg(ctrl(general_control3),check) &&
             ((check & ltssm_enable)!=0)==enable;
     }
-    bool wait_atu(bool enabled) const noexcept {
+    bool wait_region(u8 region,bool enabled) const noexcept {
         for (u32 attempt=0;attempt<atu_attempts;++attempt) {
             u32 value{};
-            if (!reg(atu(atu_ctrl2),value)) return false;
+            if (!reg(atu_at(region,atu_ctrl2),value)) return false;
             if (((value & atu_enable)!=0)==enabled) return true;
             if (attempt+1<atu_attempts && !io_.wait_us(io_.context,atu_pause_us)) return false;
         }
         return false;
     }
-    bool disable_atu() const noexcept {
-        return put(atu(atu_ctrl2),0) && wait_atu(false);
+    bool disable_region(u8 region) const noexcept {
+        return put(atu_at(region,atu_ctrl2),0) && wait_region(region,false);
+    }
+    bool disable_atu() const noexcept { return disable_region(port_.outbound_region); }
+    bool close_memory() noexcept {
+        if (!memory_active_) return true;
+        if (!disable_region(port_.memory.region)) return false;
+        memory_active_=false; return true;
     }
     void fail(PortFault reason,bool stop_training) noexcept {
         fault_ = reason;
         phase_ = PortPhase::failed;
-        if (stop_training && !set_training(false)) phase_ = PortPhase::quarantined;
+        if (stop_training) {
+            const bool closed=close_memory();
+            if (!set_training(false) || !closed) phase_=PortPhase::quarantined;
+        }
     }
     void quarantine(PortFault reason) noexcept {
         fault_ = reason; phase_ = PortPhase::quarantined;
         // Best effort only. An uncertain region or link is never reused here.
+        (void)close_memory();
         (void)set_training(false);
     }
     bool matches(u64 address,u32 expected) const noexcept {
         const auto value = io_.read32(io_.context,address);
         return value.status==ReadStatus::ok && value.value==expected;
     }
-    bool program_atu(u32 target) noexcept {
-        const u64 base = port_.parent_config_base;
-        const u64 limit = base+port_.region_alignment-1;
-        // Caller owns an inactive, verified unrolled outbound region.
-        return put(atu(atu_ctrl1),cfg0_tlp_type) &&
-            put(atu(atu_base_lo),static_cast<u32>(base)) &&
-            put(atu(atu_base_hi),static_cast<u32>(base>>32)) &&
-            put(atu(atu_limit_lo),static_cast<u32>(limit)) &&
-            put(atu(atu_limit_hi),static_cast<u32>(limit>>32)) &&
-            put(atu(atu_target_lo),target) && put(atu(atu_target_hi),0) &&
-            matches(atu(atu_ctrl1),cfg0_tlp_type) &&
-            matches(atu(atu_base_lo),static_cast<u32>(base)) &&
-            matches(atu(atu_base_hi),static_cast<u32>(base>>32)) &&
-            matches(atu(atu_limit_lo),static_cast<u32>(limit)) &&
-            matches(atu(atu_limit_hi),static_cast<u32>(limit>>32)) &&
-            matches(atu(atu_target_lo),target) && matches(atu(atu_target_hi),0) &&
-            put(atu(atu_ctrl2),atu_enable) && wait_atu(true);
+    bool program_region(u8 region,u32 type,u64 base,u64 bytes,u64 target) noexcept {
+        const u64 limit=base+bytes-1;
+        const u32 values[]={type,static_cast<u32>(base),static_cast<u32>(base>>32),
+            static_cast<u32>(limit),static_cast<u32>(limit>>32),
+            static_cast<u32>(target),static_cast<u32>(target>>32)};
+        const u32 offsets[]={atu_ctrl1,atu_base_lo,atu_base_hi,atu_limit_lo,atu_limit_hi,
+            atu_target_lo,atu_target_hi};
+        for (usize i=0;i<7;++i) if (!put(atu_at(region,offsets[i]),values[i])) return false;
+        for (usize i=0;i<7;++i) if (!matches(atu_at(region,offsets[i]),values[i])) return false;
+        return put(atu_at(region,atu_ctrl2),atu_enable) && wait_region(region,true);
     }
-    ReadResult read_locked(Bdf bdf,u16 offset) noexcept {
+    bool program_atu(u32 target) noexcept {
+        return program_region(port_.outbound_region,cfg0_tlp_type,port_.parent_config_base,
+                              port_.region_alignment,target);
+    }
+    bool map_locked(MemoryWindow w) noexcept {
+        if (phase_!=PortPhase::ready || memory_active_ || !valid_memory_binding(port_)) return false;
+        const auto& m=port_.memory;
+        if (w.cpu_base!=m.window.cpu_base || w.pci_base!=m.window.pci_base || w.bytes!=m.window.bytes)
+            return false;
+        bool up{}; u32 value{};
+        if (!observe_link(up) || !up) { fail(PortFault::link_lost,true); return false; }
+        if (!reg(atu_at(m.region,atu_ctrl2),value) || (value&atu_enable)) {
+            quarantine(PortFault::atu_not_owned); return false;
+        }
+        // Track ownership before programming, so a failed enable is also cleaned up.
+        memory_active_=true;
+        if (!program_region(m.region,0,m.parent_base,w.bytes,w.pci_base)) {
+            if (!close_memory()) quarantine(PortFault::atu_timeout);
+            else fail(PortFault::atu_timeout,true);
+            return false;
+        }
+        return true;
+    }
+    bool unmap_locked() noexcept {
+        if (!close_memory()) { quarantine(PortFault::atu_timeout); return false; }
+        return phase_!=PortPhase::quarantined;
+    }
+    ReadResult memory_locked(u64 address,bool writing,u32 value) noexcept {
+        if (phase_!=PortPhase::ready || !memory_active_ || (address&3U) ||
+            !memory_contains(port_.memory.window,address,4)) return {ReadStatus::invalid_argument,0};
+        bool up{};
+        if (!observe_link(up) || !up) {
+            fail(PortFault::link_lost,true); return {ReadStatus::link_down,0};
+        }
+        const auto result=writing ? ReadResult{put(address,value)?ReadStatus::ok:ReadStatus::fault,0} :
+            io_.read32(io_.context,address);
+        if (!observe_link(up) || !up) {
+            fail(PortFault::link_lost,true); return {ReadStatus::link_down,0};
+        }
+        if (result.status!=ReadStatus::ok) fail(PortFault::configuration_io,true);
+        return result;
+    }
+    ReadResult transfer_locked(Bdf bdf,u16 offset,bool writing=false,u32 value=0) noexcept {
         if (phase_ != PortPhase::ready) return {ReadStatus::link_down,0};
         ConfigAccess access{};
         if (!plan_direct_access(port_.resources,port_.root_bus,port_.secondary,bdf,offset,access))
@@ -172,7 +244,8 @@ class RootPortSession {
             fail(PortFault::link_lost,true); return {ReadStatus::link_down,0};
         }
         if (access.route == Route::dbi) {
-            const auto result = io_.read32(io_.context,access.cpu_address);
+            const auto result = writing ? ReadResult{put(access.cpu_address,value)?ReadStatus::ok:ReadStatus::fault,0} :
+                io_.read32(io_.context,access.cpu_address);
             if (result.status == ReadStatus::fault) fail(PortFault::configuration_io,true);
             return result;
         }
@@ -189,8 +262,8 @@ class RootPortSession {
         // Link can fall between this observation and the aperture read. Only a
         // fault-aware platform backend can contain the resulting bus error.
         const bool confirmed = observe_link(up) && up;
-        const ReadResult result = confirmed ? io_.read32(io_.context,access.cpu_address)
-                                             : ReadResult{ReadStatus::link_down,0};
+        const ReadResult result = confirmed ? (writing ? ReadResult{put(access.cpu_address,value)?ReadStatus::ok:ReadStatus::fault,0} :
+            io_.read32(io_.context,access.cpu_address)) : ReadResult{ReadStatus::link_down,0};
         if (!disable_atu()) {
             quarantine(PortFault::atu_timeout); return {ReadStatus::fault,0};
         }
@@ -206,7 +279,7 @@ class RootPortSession {
         auto& self = *static_cast<RootPortSession*>(context);
         PortLock lock(self.io_);
         if (!lock.held()) return {ReadStatus::retry,0};
-        return self.read_locked(bdf,offset);
+        return self.transfer_locked(bdf,offset);
     }
 public:
     RootPortSession(RegisterIo io,PreparedPort port) noexcept : io_(io),port_(port) {}
@@ -216,6 +289,19 @@ public:
     PortPhase phase() const noexcept { return phase_; }
     PortFault fault() const noexcept { return fault_; }
     ConfigReader reader() noexcept { return {this,dispatch}; }
+    // The caller owns the lease and must serialize the complete provisioning
+    // sequence. Never mix this raw lease with reader() while it is held.
+    BusOps bus() noexcept {
+        return {this,
+            [](void* p) noexcept { auto& s=*static_cast<RootPortSession*>(p); return s.io_.valid() && s.io_.acquire(s.io_.context); },
+            [](void* p) noexcept { auto& s=*static_cast<RootPortSession*>(p); s.io_.release(s.io_.context); },
+            [](void* p,Bdf b,u16 o) noexcept { return static_cast<RootPortSession*>(p)->transfer_locked(b,o); },
+            [](void* p,Bdf b,u16 o,u32 v) noexcept { return static_cast<RootPortSession*>(p)->transfer_locked(b,o,true,v).status==ReadStatus::ok; },
+            [](void* p,MemoryWindow w) noexcept { return static_cast<RootPortSession*>(p)->map_locked(w); },
+            [](void* p) noexcept { return static_cast<RootPortSession*>(p)->unmap_locked(); },
+            [](void* p,u64 a) noexcept { return static_cast<RootPortSession*>(p)->memory_locked(a,false,0); },
+            [](void* p,u64 a,u32 v) noexcept { return static_cast<RootPortSession*>(p)->memory_locked(a,true,v).status==ReadStatus::ok; }};
+    }
 
     // The platform must first prepare clocks, SerDes, reference clock, endpoint
     // power/reset, Gen3/equalization settings, fault containment and DMA isolation.

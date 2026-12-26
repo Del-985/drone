@@ -9,13 +9,31 @@ using namespace flightos::pcie::s32g3;
 struct SimulatedPort {
     PreparedPort binding{controller0,0,1,2,4,0x5fffffe000ULL,4096,true};
     pcie_checks::Mock config{};
-    u32 ctrl1{0x100}, ctrl3{}, debug{}, atu_registers[9]{};
+    u32 ctrl1{0x100}, ctrl3{}, debug{}, atu_registers[9]{}, memory_registers[9]{};
+    bool provision{}, bar_probe[6]{};
+    u32 memory_table[32]{};
+    bool fail_config_write{}; u16 fail_config_offset{0xffff};
+    bool irq_verified{}, dma_verified{}, dma_revoked{}, irq_revoked{}, deny_dma{}, deny_revoke{};
+    bool dma_enabled_at_revoke{};
     usize acquisitions{}, releases{}, writes{}, aperture_reads{}, pauses{};
     bool held{}, deny_lock{}, illegal{}, ignore_enable{}, stuck_enabled{}, fail_disable{},
         disappear_on_aperture{}, fault_on_aperture{}, inject_write_error{}, ignore_write{};
     u64 error_address{};
     u64 atu_address(u32 offset) const noexcept {
         return binding.resources.atu.base+binding.outbound_region*atu_stride+offset;
+    }
+    u64 memory_atu_address(u32 offset) const noexcept {
+        return binding.resources.atu.base+binding.memory.region*atu_stride+offset;
+    }
+    bool memory_ready() const noexcept {
+        const auto& a=memory_registers;
+        const auto& m=binding.memory;
+        const u64 base=(static_cast<u64>(a[atu_base_hi/4])<<32)|a[atu_base_lo/4];
+        const u64 limit=(static_cast<u64>(a[atu_limit_hi/4])<<32)|a[atu_limit_lo/4];
+        const u64 target=(static_cast<u64>(a[atu_target_hi/4])<<32)|a[atu_target_lo/4];
+        return (a[atu_ctrl2/4]&atu_enable) && !a[atu_ctrl1/4] && base==m.parent_base &&
+            limit==base+m.window.bytes-1 && target==m.window.pci_base &&
+            (config.root[1]&2) && (config.ep[1]&2);
     }
     void reset() noexcept {
         *this = {};
@@ -41,6 +59,14 @@ struct SimulatedPort {
         if (address==r.dbi.base+port_debug1) return {ReadStatus::ok,s.debug};
         if (address>=s.atu_address(0) && address<=s.atu_address(atu_limit_hi) && !(address&3))
             return {ReadStatus::ok,s.atu_registers[(address-s.atu_address(0))/4]};
+        if (s.provision && address>=s.memory_atu_address(0) &&
+            address<=s.memory_atu_address(atu_limit_hi) && !(address&3))
+            return {ReadStatus::ok,s.memory_registers[(address-s.memory_atu_address(0))/4]};
+        if (s.provision && address>=s.binding.memory.window.cpu_base+0x12000 &&
+            address<s.binding.memory.window.cpu_base+0x12080) {
+            if (!s.memory_ready()) { s.illegal=true; return {ReadStatus::fault,0}; }
+            return {ReadStatus::ok,s.memory_table[(address-s.binding.memory.window.cpu_base-0x12000)/4]};
+        }
         if (address>=r.dbi.base && address<r.dbi.base+256)
             return pcie_checks::Mock::read(&s.config,{0,0,0},static_cast<u16>(address-r.dbi.base));
         if (address>=r.config.base && address<r.config.base+4096) {
@@ -59,7 +85,13 @@ struct SimulatedPort {
             const u32 target=a[atu_target_lo/4];
             const Bdf bdf{static_cast<u8>(target>>24),static_cast<u8>((target>>19)&31),
                 static_cast<u8>((target>>16)&7)};
-            return pcie_checks::Mock::read(&s.config,bdf,static_cast<u16>(address-r.config.base));
+            const u16 off=static_cast<u16>(address-r.config.base);
+            if (s.provision && bdf.bus==1 && !bdf.device && !bdf.function && off>=0x10 && off<=0x24 &&
+                s.bar_probe[(off-0x10)/4]) {
+                constexpr u32 masks[]={0xffff0004U,UINT32_MAX,0xffff0008U,0,0,0};
+                return {ReadStatus::ok,masks[(off-0x10)/4]};
+            }
+            return pcie_checks::Mock::read(&s.config,bdf,off);
         }
         s.illegal=true; return {ReadStatus::fault,0};
     }
@@ -86,6 +118,44 @@ struct SimulatedPort {
                 s.illegal=true; return false;
             }
             reg=value; return true;
+        }
+        if (s.provision && address>=s.memory_atu_address(0) &&
+            address<=s.memory_atu_address(atu_limit_hi) && !(address&3)) {
+            if (address!=s.memory_atu_address(atu_ctrl2) && (s.memory_registers[atu_ctrl2/4]&atu_enable))
+                { s.illegal=true; return false; }
+            s.memory_registers[(address-s.memory_atu_address(0))/4]=value; return true;
+        }
+        if (s.provision && address>=s.binding.memory.window.cpu_base+0x12000 &&
+            address<s.binding.memory.window.cpu_base+0x12080) {
+            if (!s.memory_ready()) { s.illegal=true; return false; }
+            s.memory_table[(address-s.binding.memory.window.cpu_base-0x12000)/4]=value; return true;
+        }
+        if (s.provision && address>=r.dbi.base && address<r.dbi.base+256) {
+            const auto off=address-r.dbi.base;
+            if (off==4) {
+                if (value&0xffff0000U) { s.illegal=true; return false; }
+                s.config.root[1]=(s.config.root[1]&0xffff0000U)|value;
+            } else s.config.root[off/4]=value;
+            return true;
+        }
+        if (s.provision && address>=r.config.base && address<r.config.base+256) {
+            const auto off=static_cast<u16>(address-r.config.base);
+            const auto& a=s.atu_registers;
+            if (!(a[atu_ctrl2/4]&atu_enable) || a[atu_target_lo/4]!=0x01000000U ||
+                a[atu_ctrl1/4]!=cfg0_tlp_type) { s.illegal=true; return false; }
+            if (s.fail_config_write && off==s.fail_config_offset) return false;
+            if (off==4) {
+                if (value&0xffff0000U) { s.illegal=true; return false; }
+                s.config.ep[1]=(s.config.ep[1]&0xffff0000U)|value;
+                if ((value&4) && (!s.dma_verified || !s.irq_verified))
+                    { s.illegal=true; return false; }
+            } else if (off>=0x10 && off<=0x24) {
+                if (s.config.ep[1]&7) { s.illegal=true; return false; }
+                const usize i=(off-0x10)/4;
+                s.bar_probe[i]=value==UINT32_MAX;
+                if (!s.bar_probe[i]) s.config.ep[off/4]=value;
+            } else s.config.ep[off/4]=value;
+            return true;
         }
         s.illegal=true; return false;
     }

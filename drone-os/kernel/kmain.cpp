@@ -3,6 +3,7 @@
 #include "../tests/usb_host_test.hpp"
 #include "../tests/pcie_test.hpp"
 #include "../tests/pcie_root_port_test.hpp"
+#include "../tests/pcie_endpoint_test.hpp"
 #include "checked_math.hpp"
 #include "version.hpp"
 #include "drivers/pl011_uart.hpp"
@@ -305,6 +306,11 @@ extern "C" void flightos_kernel_main() {
         for (;;) {}
     }
     write_cstr("COMMS: OK\n");
+    if (!flightos::tests::pcie_endpoint_checks::run()) {
+        write_cstr("PCIE ENDPOINT MOCK: FAIL\n");
+        halt();
+    }
+    write_cstr("PCIE ENDPOINT MOCK: OK\n");
     if (!flightos::tests::pcie_root_checks::run()) {
         write_cstr("PCIE ROOT MOCK: FAIL\n");
         halt();

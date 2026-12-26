@@ -34,6 +34,7 @@ for marker in \
     'SVC: OK' \
     'TLM: OK' \
     'COMMS: OK' \
+    'PCIE ENDPOINT MOCK: OK' \
     'PCIE ROOT MOCK: OK' \
     'PCIE MOCK: OK' \
     'USB MOCK: OK' \
