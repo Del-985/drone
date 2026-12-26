@@ -8,3 +8,11 @@ extern "C" void* memset(void* destination, int value, foundation::usize count) n
     for (foundation::usize i = 0; i < count; ++i) bytes[i] = byte;
     return destination;
 }
+
+// Aggregate copies may also be emitted as calls, particularly with strict alignment.
+extern "C" void* memcpy(void* destination, const void* source, foundation::usize count) noexcept {
+    auto* dst = static_cast<volatile foundation::u8*>(destination);
+    const auto* src = static_cast<const volatile foundation::u8*>(source);
+    for (foundation::usize i = 0; i < count; ++i) dst[i] = src[i];
+    return destination;
+}
