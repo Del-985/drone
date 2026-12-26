@@ -2,7 +2,7 @@ HOST_CXX ?= c++
 ARM_CXX ?= aarch64-linux-gnu-g++
 ARM_CC ?= aarch64-linux-gnu-gcc
 FLAGS := -std=c++20 -Wall -Wextra -Wpedantic -Werror
-ARM_FLAGS := $(FLAGS) -ffreestanding -fno-exceptions -fno-rtti -mgeneral-regs-only
+ARM_FLAGS := $(FLAGS) -ffreestanding -fno-exceptions -fno-rtti -mgeneral-regs-only -mstrict-align
 .PHONY: all test arm-check drone-os drone-os-kernel ground-os clean
 all: test
 test:

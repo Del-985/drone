@@ -4,7 +4,7 @@ All notable changes to this repository are recorded here. Documentation tracks v
 
 ## [0.8.0-dev] - Offline communications experiments
 
-Rebuilt the offline dictionary with typed fields, bounded identifiers, explicit validity, and version-2 wire validation. Expanded schema revision 3 to 52 fields across nine categories, including signed fixed-point temperature, bounded percentages, and typed inspection, update, and fault outcomes. Version-1 frames are rejected. Added freestanding kernel memset to support compiler-generated aggregate initialization.
+Rebuilt the offline dictionary with typed fields, bounded identifiers, explicit validity, and version-2 wire validation. Expanded schema revision 3 to 52 fields across nine categories, including signed fixed-point temperature, bounded percentages, and typed inspection, update, and fault outcomes. Version-1 frames are rejected. Added freestanding kernel memset to support compiler-generated aggregate initialization. Enabled strict-alignment AArch64 code generation after QEMU reported a data alignment fault during telemetry self-tests.
 
 Added fixed-size offline record frames, CRC validation, per-stream sequence checks and host and QEMU self-tests. No modem or live transport.
 
