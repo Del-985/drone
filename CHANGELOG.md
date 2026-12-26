@@ -8,6 +8,8 @@ Revisions to Claude’s initial audit series against 3a87200. QEMU-only boot cha
 
 - Fixed the GCC build of the PCIe code and MSI setup on functions with fewer than 32 vectors.
 - Full-channel backpressure does not consume a sequence; an explicit permanent discard does. `MessageChannel` uses a single-producer/single-consumer acquire/release ring and bounded observer metrics.
+- Full-ring send refusals are counted separately from permanent drops (saturating, retry attempts rather than distinct records). Stress covers both polling and retry, with 200,000 messages each.
+- Added an isolated x18 negative-control boot test to CI, requiring the explicit register-failure marker.
 - The IRQ stub preserves `x18`; boot accepts EL2 or EL1 and checks alignment; `EXC: OK` now tests an exception.
 - Stopped service slots and completed task slots are reusable only after in-flight callbacks return. IDs exhaust instead of wrapping.
 - CI adds compiler-version coverage (explicit GCC 13), optimized EL1/EL2 boots, per-build ELF regeneration and sanitizers. Corrected modem and error-code notes.

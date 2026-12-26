@@ -71,10 +71,16 @@ inline bool run_system_interfaces_tests() noexcept {
     }
     const auto s1 = chan.send(1, 10, p1, sizeof(p1));
     const auto s2 = chan.send(2, 20, p2, sizeof(p2));
-    if (!s1.ok() || !s2.ok() || s2.value != s1.value + 1U || chan.count() != 2) {
+    if (!s1.ok() || !s2.ok() || s2.value != s1.value + 1U || chan.count() != 2 ||
+        chan.rejected() != 0) {
         return false;
     }
-    if (chan.send(3, 30, p2, sizeof(p2)).status != Status::insufficient_space || chan.dropped() != 0) {
+    if (chan.send(3, 30, p2, sizeof(p2)).status != Status::insufficient_space ||
+        chan.rejected() != 1 || chan.dropped() != 0 ||
+        chan.send(3, 30, p2, sizeof(p2)).status != Status::insufficient_space ||
+        chan.rejected() != 2 || chan.dropped() != 0 ||
+        chan.send(3, 30, nullptr, 1).status != Status::invalid_argument ||
+        chan.rejected() != 2) {
         return false;
     }
     if (chan.receive(hdr, buf, 2) != Status::insufficient_space || chan.count() != 2) {
@@ -93,14 +99,14 @@ inline bool run_system_interfaces_tests() noexcept {
     // Retrying after backpressure consumes no extra sequence.
     if (!chan.send(3, 30, p2, sizeof(p2)).ok() ||
         chan.receive(hdr, buf, sizeof(buf)) != Status::ok ||
-        hdr.sequence != s2.value + 1U || chan.dropped() != 0) return false;
+        hdr.sequence != s2.value + 1U || chan.dropped() != 0 || chan.rejected() != 2) return false;
     // An explicit permanent discard consumes exactly one sequence.
     if (chan.report_drop() != s2.value + 2U || chan.dropped() != 1 ||
         !chan.send(4, 40, p2, sizeof(p2)).ok() ||
         chan.receive(hdr, buf, sizeof(buf)) != Status::ok ||
-        hdr.sequence != s2.value + 3U) return false;
+        hdr.sequence != s2.value + 3U || chan.rejected() != 2) return false;
     chan.reset();
-    if (chan.count() != 0 || chan.dropped() != 0 || chan.available() != 2) {
+    if (chan.count() != 0 || chan.dropped() != 0 || chan.rejected() != 0 || chan.available() != 2) {
         return false;
     }
 
