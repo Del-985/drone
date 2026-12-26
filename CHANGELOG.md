@@ -2,6 +2,19 @@
 
 All notable changes to this repository are recorded here. Documentation tracks verified implementation state only.
 
+## [0.7.0-dev] - 2026-12-25 (Offline Telemetry Architecture)
+
+### Added
+- `drone-os/diagnostics/offline_recorder.hpp`: endian-explicit 20-byte fixed wire encoding over `flightos::ipc::MessageChannel`, validated against the 100-field `flightos::offline::dictionary`.
+- `drone-os/tests/offline_recorder_test.hpp`: host unit tests wired into `tests/smoke.cpp`.
+- `kmain.cpp` `.bss` self-test emitting `TLM: OK`.
+
+### Fixed
+- Root-cause fix in `Makefile` (`a086c0b`): added `-mgeneral-regs-only` to `ARM_FLAGS` after `EXC: UNHANDLED` (`ESR: 0x01fe0000`) caught GCC emitting FP/SIMD instructions while `CPACR_EL1.FPEN` is disabled at EL1 reset.
+
+### Verification
+- Verified by `Build checks` #59 (`a086c0b`, 54s); `ground-os/` untouched at `0.1.0`.
+
 ## [0.6.0-dev] - 2026-12-25 (System Interfaces)
 
 ### Added
