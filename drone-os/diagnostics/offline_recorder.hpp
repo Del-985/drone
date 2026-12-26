@@ -19,12 +19,7 @@ struct OfflineRecord {
     telemetry::Validity validity = telemetry::Validity::unavailable;
 };
 
-constexpr foundation::Result<offline::Definition> lookup_field(foundation::u16 field_id) noexcept {
-    for (foundation::usize i = 0; i < offline::count; ++i) {
-        if (offline::dictionary[i].id == field_id) {
-            return {foundation::Status::ok, offline::dictionary[i]};
-        }
-    }
+constexpr foundation::Result<offline::Definition> lookup_field(foundation::u16) noexcept {
     return {foundation::Status::invalid_argument, {}};
 }
 
@@ -72,7 +67,7 @@ constexpr OfflineRecord decode_record(const foundation::u8 in[frame_bytes]) noex
 }
 
 // Offline administrative/diagnostic/maintenance record buffer only; not live flight telemetry.
-template <foundation::usize Capacity = 8>
+template <foundation::usize Capacity = 8, auto Lookup = lookup_field>
 class OfflineRecorder {
     static_assert(Capacity > 0, "OfflineRecorder requires Capacity > 0");
 
@@ -85,7 +80,7 @@ public:
         foundation::u64 timestamp,
         foundation::u64 value,
         telemetry::Validity validity) noexcept {
-        const auto def = lookup_field(field_id);
+        const auto def = Lookup(field_id);
         if (!def.ok()) {
             return {foundation::Status::invalid_argument, 0};
         }

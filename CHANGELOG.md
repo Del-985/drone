@@ -4,7 +4,7 @@ All notable changes to this repository are recorded here. Documentation tracks v
 
 ## [0.8.0-dev] - Offline communications experiments
 
-Consolidated offline counter declarations and metadata into one field list. Default-state checks now iterate over the dictionary.
+Cleared the offline dictionary for redesign. Recorder and frame tests use isolated fixtures.
 
 Added fixed-size offline record frames, CRC validation, per-stream sequence checks and host and QEMU self-tests. No modem or live transport.
 

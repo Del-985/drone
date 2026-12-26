@@ -16,7 +16,7 @@ Experimental embedded operating systems research. No flight-ready software, oper
 - **System interfaces (`0.6.0-dev` complete on QEMU `virt`):** Bounded SPSC IPC message channel and fixed-capacity service registry interface are verified at commit `9ced7f6` / CI `Build checks` #47.
 - **Offline telemetry architecture (`0.7.0-dev` complete on QEMU `virt`):** 100-field offline dictionary wired into bounded little-endian recorder over the `0.6.0` IPC channel is verified at commit `a086c0b` / CI `Build checks` #59. Verified QEMU `virt` boot markers: `FlightOS 0.7.0-dev`, `TARGET: qemu-virt-aarch64`, `EXC: OK`, `MEM: OK`, `TIMER: OK`, `SCHED: OK`, `IPC: OK`, `SVC: OK`, `TLM: OK`, `BOOT: OK`.
 - **Communications experiment (0.8.0-dev):** In-memory framing and sequence checks for offline records. See [protocol notes](docs/offline-frames.md).
-- **Implemented (offline / header-only):** Shared C++20 utilities under `shared/include/` (`0.2.0`), offline diagnostic record contracts, telemetry schema, and 100 value-initialized offline administrative/diagnostic/maintenance counters (offline administrative/diagnostic/maintenance telemetry only — not live flight telemetry).
+- **Implemented (offline / header-only):** Shared C++20 utilities under `shared/include/` (`0.2.0`), offline diagnostic record contracts, telemetry schema, and an empty offline dictionary. The recorder and frame validator reject all field IDs pending redesign.
 - **Not implemented:** MMU/page tables, general-purpose runtime memory management, production device drivers, live telemetry, live communications, or S32G-VNP-RDB3 memory integration and hardware execution.
 
 ## Build & Verification Commands

@@ -34,32 +34,12 @@ flightos::ipc::MessageChannel<16, 2> self_test_channel;
 flightos::services::ServiceRegistry<2> self_test_registry;
 foundation::u64 self_test_service_acc = 0;
 flightos::diagnostics::OfflineRecorder<4> self_test_recorder;
-flightos::offline::State self_test_offline_state;
 
 bool telemetry_self_test() noexcept {
-    if (!flightos::offline::unique() || flightos::offline::count != 100U) {
-        return false;
-    }
-    if (!flightos::offline::initialized(self_test_offline_state)) {
-        return false;
-    }
     self_test_recorder.reset();
-    const foundation::u64 ticks = flightos::platform::qemu_virt::timer_ticks();
-    const auto seq = self_test_recorder.record(
-        1U, 1U, ticks, 42ULL, flightos::telemetry::Validity::valid);
-    if (!seq.ok() || self_test_recorder.count() != 1U) {
-        return false;
-    }
-    flightos::ipc::MessageHeader hdr{};
-    flightos::diagnostics::OfflineRecord rec{};
-    if (self_test_recorder.pop(hdr, rec) != foundation::Status::ok) {
-        return false;
-    }
-    return hdr.sequence == seq.value &&
-           rec.field_id == 1U &&
-           rec.timestamp == ticks &&
-           rec.value == 42ULL &&
-           rec.validity == flightos::telemetry::Validity::valid &&
+    const auto result = self_test_recorder.record(
+        1U, 1U, 0, 42ULL, flightos::telemetry::Validity::valid);
+    return result.status == foundation::Status::invalid_argument &&
            self_test_recorder.count() == 0U;
 }
 

@@ -1,4 +1,5 @@
 #pragma once
+#include "offline_dictionary_test.hpp"
 #include "../comms/offline_frame.hpp"
 
 namespace flightos::tests {
@@ -7,18 +8,20 @@ inline bool offline_frame_test() noexcept {
     constexpr u8 vector[]{'1','2','3','4','5','6','7','8','9'};
     static_assert(checksum(vector, 9) == 0xcbf43926U && size == 32);
     Frame f{};
-    Receiver rx{};
+    Receiver<fixture_lookup> rx{};
     OfflineRecord in{123, 42, 1, offline::Category::diagnostics, telemetry::Validity::valid};
     OfflineRecord out{};
+    if (encode(in, 1, f) || !encode<fixture_lookup>(in, 1, f) ||
+        Receiver<>{}.receive(f.bytes, size, out) != Delivery::malformed) return false;
     auto send = [&](u32 seq, Delivery expected) {
-        return encode(in, seq, f) && rx.receive(f.bytes, size, out) == expected;
+        return encode<fixture_lookup>(in, seq, f) && rx.receive(f.bytes, size, out) == expected;
     };
     if (!send(0xffffffffU, Delivery::accepted) || out.value != 42 ||
         out.timestamp != 123 || out.field_id != 1 || out.validity != in.validity ||
         out.category != in.category || !send(0, Delivery::accepted)) return false;
     in.value = 99;
     if (!send(0, Delivery::duplicate) || !send(0xffffffffU, Delivery::stale) ||
-        !send(0x80000000U, Delivery::stale) || !encode(in, 1, f)) return false;
+        !send(0x80000000U, Delivery::stale) || !encode<fixture_lookup>(in, 1, f)) return false;
     if (rx.receive(nullptr, size, out) != Delivery::malformed ||
         rx.receive(f.bytes, size+1, out) != Delivery::malformed) return false;
     for (usize n = 0; n < size; ++n) {
@@ -37,9 +40,9 @@ inline bool offline_frame_test() noexcept {
         !send(1, Delivery::accepted) || out.value != 99 ||
         !send(3, Delivery::gap) || !send(2, Delivery::stale)) return false;
     in.category = offline::Category::maintenance;
-    if (encode(in, 4, f)) return false;
+    if (encode<fixture_lookup>(in, 4, f)) return false;
     in.category = offline::Category::diagnostics;
     in.validity = static_cast<telemetry::Validity>(255);
-    return !encode(in, 4, f);
+    return !encode<fixture_lookup>(in, 4, f);
 }
 }

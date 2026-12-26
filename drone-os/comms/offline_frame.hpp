@@ -24,16 +24,18 @@ constexpr u32 checksum(const u8* data, usize length) noexcept {
     return ~crc;
 }
 
+template<auto Lookup = diagnostics::lookup_field>
 constexpr bool valid(const OfflineRecord& record) noexcept {
-    const auto field = diagnostics::lookup_field(record.field_id);
+    const auto field = Lookup(record.field_id);
     return field.ok() && field.value.category == record.category &&
         (record.validity == telemetry::Validity::valid ||
          record.validity == telemetry::Validity::invalid ||
          record.validity == telemetry::Validity::unavailable);
 }
 
+template<auto Lookup = diagnostics::lookup_field>
 constexpr bool encode(const OfflineRecord& record, u32 seq, Frame& out) noexcept {
-    if (!valid(record)) return false;
+    if (!valid<Lookup>(record)) return false;
     auto* b = out.bytes;
     b[0] = 'F';
     b[1] = 'O';
@@ -48,6 +50,7 @@ constexpr bool encode(const OfflineRecord& record, u32 seq, Frame& out) noexcept
 
 enum class Delivery { malformed, accepted, gap, duplicate, stale };
 
+template<auto Lookup = diagnostics::lookup_field>
 class Receiver {
     bool started_ = false;
     u32 last_ = 0;
@@ -59,7 +62,7 @@ public:
         for (usize i = 0; i < 4; ++i)
             if (b[checked+i] != static_cast<u8>(crc >> (8*i))) return Delivery::malformed;
         const auto record = diagnostics::decode_record(b + prefix);
-        if (!valid(record)) return Delivery::malformed;
+        if (!valid<Lookup>(record)) return Delivery::malformed;
         u32 seq = 0;
         for (usize i = 0; i < 4; ++i) seq |= static_cast<u32>(b[4+i]) << (8*i);
         const auto delta = seq - last_;

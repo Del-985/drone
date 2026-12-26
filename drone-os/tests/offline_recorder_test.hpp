@@ -1,4 +1,5 @@
 #pragma once
+#include "offline_dictionary_test.hpp"
 
 #include "../diagnostics/offline_recorder.hpp"
 
@@ -11,15 +12,7 @@ inline bool run_offline_recorder_tests() noexcept {
     using flightos::telemetry::Validity;
     using foundation::Status;
 
-    if (!flightos::offline::unique() || flightos::offline::count != 100U) {
-        return false;
-    }
-    flightos::offline::State state{};
-    if (!flightos::offline::initialized(state)) {
-        return false;
-    }
-
-    OfflineRecorder<2> rec{};
+    OfflineRecorder<2, fixture_lookup> rec{};
     MessageHeader hdr{};
     OfflineRecord out{};
     if (rec.pop(hdr, out) != Status::out_of_range) {
