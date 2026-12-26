@@ -2,9 +2,9 @@
 set -eu
 
 elf=build/drone-os/flightos-qemu-virt.elf
-if [ ! -f "$elf" ]; then
-    make drone-os-kernel
-fi
+# Always rebuild: an ELF left by an earlier build must not stand in for this source.
+# OPT and QEMU_MACHINE can be set in the environment.
+make drone-os-kernel
 
 output=$(mktemp)
 normalized=$(mktemp)
@@ -12,7 +12,7 @@ trap 'rm -f "$output" "$normalized"' EXIT
 
 status=0
 timeout 10s qemu-system-aarch64 \
-    -machine virt -cpu cortex-a53 -m 128M \
+    -machine "${QEMU_MACHINE:-virt}" -cpu cortex-a53 -m 128M \
     -nographic -monitor none -serial stdio \
     -kernel "$elf" >"$output" 2>&1 || status=$?
 
@@ -29,6 +29,7 @@ for marker in \
     'EXC: OK' \
     'MEM: OK' \
     'TIMER: OK' \
+    'IRQ REG: OK' \
     'SCHED: OK' \
     'IPC: OK' \
     'SVC: OK' \

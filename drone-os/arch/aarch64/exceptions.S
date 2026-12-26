@@ -1,4 +1,4 @@
-/* QEMU virt AArch64 EL1 exception vectors for experimental FlightOS 0.5.0-dev. */
+/* QEMU virt AArch64 EL1 exception vectors for experimental FlightOS. */
 .section .text,"ax"
 
 .macro vector_stub target
@@ -33,7 +33,7 @@ flightos_vector_table:
 .size flightos_vector_table, .-flightos_vector_table
 
 .Lvec_irq:
-    sub sp, sp, #160
+    sub sp, sp, #176
     stp x0, x1, [sp, #0]
     stp x2, x3, [sp, #16]
     stp x4, x5, [sp, #32]
@@ -44,7 +44,13 @@ flightos_vector_table:
     stp x14, x15, [sp, #112]
     stp x16, x17, [sp, #128]
     stp x29, x30, [sp, #144]
+    str x18, [sp, #160]
+    // Emulator-only: deliberately exercise the target ABI's caller-saved x18
+    // so the boot regression detects an omitted save even if the C++ handler
+    // happens not to allocate x18 in a particular compiler/optimization.
+    mov x18, xzr
     bl flightos_irq_dispatch
+    ldr x18, [sp, #160]
     ldp x29, x30, [sp, #144]
     ldp x16, x17, [sp, #128]
     ldp x14, x15, [sp, #112]
@@ -55,12 +61,77 @@ flightos_vector_table:
     ldp x4, x5, [sp, #32]
     ldp x2, x3, [sp, #16]
     ldp x0, x1, [sp, #0]
-    add sp, sp, #160
+    add sp, sp, #176
     eret
 
 .Lvec_sync:
+    stp x0, x1, [sp, #-16]!
+    mrs x0, esr_el1
+    ldr x1, =0xf2005e1f             // the self-test's brk
+    cmp x0, x1
+    b.ne 1f
+    mrs x0, elr_el1
+    adr x1, .Lselftest_brk
+    cmp x0, x1
+    b.ne 1f
+    add x0, x0, #4
+    msr elr_el1, x0
+    ldp x0, x1, [sp], #16
+    mov x0, #1
+    eret
+1:  ldp x0, x1, [sp], #16
     mov x0, #0
     b .Lvec_trap
+
+// Returns 1 only if a synchronous exception reached the handler and returned.
+.global flightos_exception_selftest
+.type flightos_exception_selftest, %function
+flightos_exception_selftest:
+    mov x0, #0
+.Lselftest_brk:
+    brk #0x5e1f
+    ret
+.size flightos_exception_selftest, .-flightos_exception_selftest
+
+// x0 = aligned timer count address, x1 = counter deadline delta,
+// x2 = independent iteration bound. Returns 1 on IRQ and x18 preservation,
+// 2 for x18 mismatch, 0 on timeout. IRQ is masked on entry and return.
+.global flightos_irq_register_selftest
+.type flightos_irq_register_selftest, %function
+flightos_irq_register_selftest:
+    stp x18, xzr, [sp, #-16]!
+    mov x5, #0x5e1f
+    mov x18, x5
+    isb
+    mrs x3, cntpct_el0
+    msr daifclr, #2
+    isb
+.Lirq_wait:
+    ldr x4, [x0]
+    cmp x4, #3
+    b.hs .Lirq_seen
+    cbz x2, .Lirq_timeout
+    sub x2, x2, #1
+    isb
+    mrs x4, cntpct_el0
+    sub x4, x4, x3
+    cmp x4, x1
+    b.lo .Lirq_wait
+.Lirq_timeout:
+    mov x0, #0
+    b .Lirq_test_done
+.Lirq_seen:
+    mov x0, #1
+.Lirq_test_done:
+    msr daifset, #2
+    isb
+    cmp x18, x5
+    b.eq .Lirq_restore
+    mov x0, #2
+.Lirq_restore:
+    ldp x18, xzr, [sp], #16
+    ret
+.size flightos_irq_register_selftest, .-flightos_irq_register_selftest
 
 .Lvec_fiq:
     mov x0, #1

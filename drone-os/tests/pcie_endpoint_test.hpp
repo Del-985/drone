@@ -73,6 +73,36 @@ inline bool success(bool msix) noexcept {
         !s.dma_revoked || !s.irq_revoked || s.dma_enabled_at_revoke || !s.clean()) return false;
     return port.stop();
 }
+// Cover all conventional MSI capabilities and every permitted subset.
+inline bool maskable_case(u8 exponent,u8 count,bool wide,bool fail_write) noexcept {
+    SimulatedPort s{}; prepare_fixture(s);
+    s.config.ep[0x60/4]=0x01000005U|(static_cast<u32>(exponent)<<17)|(wide?1U<<23:0);
+    s.msi_mask_offset=wide?0x70:0x6c;
+    const u32 implemented=exponent==5?UINT32_MAX:((1U<<(1U<<exponent))-1U);
+    s.msi_mask_implemented=implemented;
+    s.msi_mask_writable=fail_write?implemented&~1U:implemented;
+    // Non-zero and zero reserved bits ensure no writes change reserved state.
+    const u32 reserved=0xa5a5a5a5U&~implemented;
+    s.config.ep[s.msi_mask_offset/4]=reserved;
+    RootPortSession port(s.io(),s.binding);
+    if (!pcie_root_checks::make_ready(s,port)) return false;
+    Inventory inv{}; if (discover_direct(port.reader(),0,inv)!=ProbeStatus::ok) return false;
+    EndpointSession ep(port.bus(),inv.root.bdf,inv.functions[0]);
+    if (!ep.prepare(s.binding.memory.window)) return false;
+    const bool ok=ep.configure_msi({&s,irq_verify,irq_revoke},{0xfee00000,0x20},count);
+    if (fail_write) return !ok && !(s.config.ep[1]&4U) && s.clean();
+    const u32 selected=count==32?UINT32_MAX:(1U<<count)-1;
+    return ok && s.config.ep[s.msi_mask_offset/4]==(reserved|(implemented&~selected)) &&
+        ep.stop() && port.stop() && s.clean();
+}
+inline bool maskable_msi() noexcept {
+    for (u8 exponent=0;exponent<=5;++exponent) {
+        for (u8 requested=0;requested<=exponent;++requested)
+            if (!maskable_case(exponent,static_cast<u8>(1U<<requested),true,false) ||
+                !maskable_case(exponent,static_cast<u8>(1U<<requested),false,false)) return false;
+    }
+    return maskable_case(2,2,true,true);
+}
 inline bool failure_paths() noexcept {
     SimulatedPort s{}; prepare_fixture(s);
     {
@@ -233,5 +263,5 @@ inline bool receiver_tests() noexcept {
     return !failed.service() && failed.state()==ReceiverState::quarantined &&
         broken.regs[2]==0 && broken.regs[3]==UINT32_MAX && broken.drained && !broken.events;
 }
-inline bool run() noexcept { return success(false) && success(true) && failure_paths() && dma_tests() && receiver_tests(); }
+inline bool run() noexcept { return success(false) && success(true) && failure_paths() && maskable_msi() && dma_tests() && receiver_tests(); }
 }

@@ -112,12 +112,14 @@ public:
         return foundation::Status::ok;
     }
 
+    // Call only when a validated logical record is permanently discarded.
+    foundation::u32 report_drop() noexcept { return channel_.report_drop(); }
     void reset() noexcept { channel_.reset(); }
 
-    constexpr foundation::usize count() const noexcept { return channel_.count(); }
-    constexpr foundation::usize available() const noexcept { return channel_.available(); }
+    foundation::usize count() const noexcept { return channel_.count(); }
+    foundation::usize available() const noexcept { return channel_.available(); }
     constexpr foundation::usize capacity() const noexcept { return channel_.capacity(); }
-    constexpr foundation::u64 dropped() const noexcept { return channel_.dropped(); }
+    foundation::u64 dropped() const noexcept { return channel_.dropped(); }
 
 private:
     ipc::MessageChannel<frame_bytes, Capacity> channel_{};

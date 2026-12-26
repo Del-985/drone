@@ -20,7 +20,8 @@ inline bool run_offline_recorder_tests() noexcept {
     const auto s2 = rec.record(2, 110, 2000, pack(identifier.value), Validity::valid);
     if (!identifier.ok() || !s1.ok() || !s2.ok() || s2.value != s1.value+1 || rec.count() != 2) return false;
     if (rec.record(3, 100, 3000, pack(u64{99}), Validity::valid).status != Status::insufficient_space ||
-        rec.dropped() != 1) return false;
+        rec.dropped() != 0) return false;
+    if (rec.report_drop() != s2.value+1 || rec.dropped() != 1) return false;
     if (rec.pop(hdr, out) != Status::ok || hdr.sender != 1 || hdr.sequence != s1.value ||
         out.field_id != 103 || out.timestamp != 1000 || out.value.type != Type::boolean ||
         out.value.length != 1 || out.value.bytes[0] != 0 || out.validity != Validity::valid) return false;
@@ -29,6 +30,8 @@ inline bool run_offline_recorder_tests() noexcept {
         out.value.length != identifier.value.length || out.category != offline::Category::software) return false;
     for (usize i=0; i<out.value.length; ++i)
         if (out.value.bytes[i] != static_cast<u8>(identifier.value.bytes[i])) return false;
+    if (!rec.record(3, 100, 3000, pack(u64{99}), Validity::valid).ok() ||
+        rec.pop(hdr, out) != Status::ok || hdr.sequence != s2.value+2) return false;
     rec.reset();
     if (rec.record(1, 603, 1, pack(u16{10001}), Validity::valid).ok() ||
         rec.record(1, 604, 1, pack(i32{-273151}), Validity::valid).ok() ||

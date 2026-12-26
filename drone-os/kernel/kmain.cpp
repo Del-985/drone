@@ -28,6 +28,9 @@ extern "C" foundation::u8 _heap_start[];
 extern "C" foundation::u8 _heap_end[];
 
 extern "C" void flightos_install_vectors() noexcept;
+extern "C" foundation::u64 flightos_exception_selftest() noexcept;
+extern "C" foundation::u64 flightos_irq_register_selftest(
+    const volatile foundation::u64*, foundation::u64, foundation::u64) noexcept;
 extern "C" void flightos_enable_irq() noexcept;
 extern "C" void flightos_disable_irq() noexcept;
 
@@ -257,6 +260,10 @@ extern "C" void flightos_kernel_main() {
     write_cstr("FlightOS " FLIGHTOS_VERSION "\n");
     write_cstr("TARGET: qemu-virt-aarch64\n");
     flightos_install_vectors();
+    if (flightos_exception_selftest() != 1U) {
+        write_cstr("EXC: FAIL\n");
+        halt();
+    }
     write_cstr("EXC: OK\n");
     const auto heap_start = address_of(_heap_start);
     const auto heap_end = address_of(_heap_end);
@@ -271,15 +278,18 @@ extern "C" void flightos_kernel_main() {
         write_cstr("TIMER: FAIL\n");
         halt();
     }
-    flightos_enable_irq();
-    for (foundation::u64 spin = 0; spin < 10000000ULL && flightos::platform::qemu_virt::timer_ticks() < 3U; ++spin) {
-        asm volatile("wfe");
+    // The assembly probe holds a known value in x18 across real emulated
+    // timer IRQs and cannot wait indefinitely, even if the counter stalls.
+    const auto irq_test=flightos_irq_register_selftest(&timer_tick_count,frequency,100000000ULL);
+    if (irq_test==2U) {
+        write_cstr("IRQ REG: FAIL\n");
+        halt();
     }
-    flightos_disable_irq();
-    if (flightos::platform::qemu_virt::timer_ticks() < 3U) {
+    if (irq_test!=1U || timer_ticks()<3U) {
         write_cstr("TIMER: FAIL\n");
         halt();
     }
+    write_cstr("IRQ REG: OK\n");
     write_cstr("TIMER: OK\n");
     if (!scheduler_self_test()) {
         write_cstr("SCHED: FAIL\n");
@@ -303,7 +313,7 @@ extern "C" void flightos_kernel_main() {
     write_cstr("TLM: OK\n");
     if (!flightos::tests::offline_frame_test()) {
         write_cstr("COMMS: FAIL\n");
-        for (;;) {}
+        halt();
     }
     write_cstr("COMMS: OK\n");
     if (!flightos::tests::pcie_endpoint_checks::run()) {

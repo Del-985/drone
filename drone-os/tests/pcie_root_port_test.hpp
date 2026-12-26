@@ -13,6 +13,7 @@ struct SimulatedPort {
     bool provision{}, bar_probe[6]{};
     u32 memory_table[32]{};
     bool fail_config_write{}; u16 fail_config_offset{0xffff};
+    u16 msi_mask_offset{0xffff}; u32 msi_mask_writable{}, msi_mask_implemented{};
     bool irq_verified{}, dma_verified{}, dma_revoked{}, irq_revoked{}, deny_dma{}, deny_revoke{};
     bool dma_enabled_at_revoke{};
     usize acquisitions{}, releases{}, writes{}, aperture_reads{}, pauses{};
@@ -154,6 +155,10 @@ struct SimulatedPort {
                 const usize i=(off-0x10)/4;
                 s.bar_probe[i]=value==UINT32_MAX;
                 if (!s.bar_probe[i]) s.config.ep[off/4]=value;
+            } else if (off==s.msi_mask_offset) {
+                const u32 previous=s.config.ep[off/4];
+                if ((previous^value)&~s.msi_mask_implemented) { s.illegal=true; return false; }
+                s.config.ep[off/4]=(previous&~s.msi_mask_writable)|(value&s.msi_mask_writable);
             } else s.config.ep[off/4]=value;
             return true;
         }

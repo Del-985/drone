@@ -1,0 +1,36 @@
+# Audit remediation — FlightOS 0.8.0-dev
+
+Base `3a87200`. Claude's ten-patch audit was reviewed and revised after discussion.
+This is a software-only remediation; it is not a physical board validation or
+certification. LandOS is not changed. The audit archive was not committed.
+
+| Original patch | Remediation and regression |
+| --- | --- |
+| 0001 | Explicitly typed initialization of Function and Inventory; GCC 13 host/cross CI. |
+| 0002 | A full ring returns insufficient_space without assigning a sequence. Producer-only report_drop consumes one sequence per permanently discarded logical record and saturates its diagnostic dropped counter. Retry and permanent-drop tests at channel and offline-recorder levels. |
+| 0003 | Preserve x18 in aligned IRQ frame; emulator-only vector deliberately clobbers caller-saved x18, and the assembly timer IRQ probe detects restoration failure independently of compiler allocation. |
+| 0004 | SPSC acquire/release indices, compile-time lock-free checks, bounded observer occupancy, noncopyable channel, three-context stress test (200,000 messages). |
+| 0005 | MSI mask read-modify-write preserves reserved bits and verifies only implemented bits; mock rejects reserved-bit changes; 1/2/4/8/16/32 capable vectors and every supported subset on 32/64-bit MSI, including mask verification failure. |
+| 0006 | DAIF masked from entry, SP_EL1 selected, EL2 transitions to EL1h, alignment trap enabled. EL3 remains parked; this is QEMU startup only. |
+| 0007 | Synchronous breakpoint self-test verifies exact ESR and instruction address; timer IRQ probe uses elapsed counter and independent iteration limit with IRQ masked on return. |
+| 0008 | Reuse only unused or terminal slots after callbacks return; issue nonzero IDs until explicit exhaustion (insufficient_space), never wrap within a registry/scheduler instance. Tests exercise stale IDs, self-stop/completion during callbacks, reentrance and bounded ID exhaustion. |
+| 0009 | GCC 13 pinned major on Ubuntu 24.04 plus latest runner's GCC; Clang host, versions logged, sanitizer/stress, reproducibility, forced fresh QEMU builds at all three optimization levels from EL1/EL2. |
+| 0010 | Correct development versions, historical ESR, Telit Rev 12 LTE current example, pin multiplexing and DPR availability, and stale offline schema description. |
+
+Contracts: only the producer calls send/report_drop, only the consumer receives.
+A rejected send is retryable; the producer reports a final discard exactly once.
+Occupancy metrics are conservative for the owning side, approximate and bounded
+for unrelated observers, not synchronization. Reset requires all callers to be
+quiescent. CPU atomics and memory attributes still require physical validation.
+Scheduler and service registry are serialized single-owner objects, not cross-core
+or IRQ interfaces; IDs are valid only for the lifetime of their owning instance.
+A task cannot recursively dispatch; service invocation of an already-executing
+entry is refused. Context lifetime is caller-owned through callback return.
+
+There is no change to physical PCIe bring-up, MHI, real DMA isolation or modem
+operation. Mock tests are not physical hardware proof. Remaining audit coverage:
+USB, modem and telemetry line review; exhaustive PCIe failure injection,
+MSI-X boundary cases, interrupt contention and concurrent teardown.
+
+Review exact CI artifacts for build and boot results; this document does not claim
+independent Claude validation of the revised patch series.

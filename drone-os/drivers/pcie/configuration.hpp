@@ -209,7 +209,7 @@ inline ProbeStatus read_capabilities(const ConfigReader& reader, Bdf bdf,
 // Inspect a conventional type-0 PCIe endpoint function without writing BARs,
 // command/status, interrupt registers, or endpoint memory.
 inline ProbeStatus inspect_endpoint(const ConfigReader& reader, Bdf bdf, Function& out) noexcept {
-    out = {};
+    out = Function{};
     Function f{}; f.bdf = bdf;
     u32 id{}, cmd{}, cls{}, hdr{}, subs{}, cap{};
     auto status = read_identity(reader, bdf, id);

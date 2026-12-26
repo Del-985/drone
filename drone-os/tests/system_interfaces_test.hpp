@@ -20,6 +20,33 @@ inline foundation::Status test_service_handler(
     return foundation::Status::out_of_range;
 }
 
+struct ServiceLifetime {
+    services::ServiceRegistry<1,2>* registry{};
+    foundation::u32 id{};
+    bool checked{};
+};
+inline foundation::Status self_stop(void* ctx,foundation::u32,foundation::u64) noexcept {
+    auto& life=*static_cast<ServiceLifetime*>(ctx);
+    using foundation::Status;
+    life.checked=life.registry->invoke(life.id,0,0)==Status::invalid_argument &&
+        life.registry->stop_service(life.id)==Status::ok &&
+        life.registry->register_service({"other",5},self_stop,ctx).status==Status::insufficient_space;
+    return life.checked?Status::ok:Status::invalid_argument;
+}
+inline bool service_lifetime_test() noexcept {
+    using foundation::Status;
+    services::ServiceRegistry<1,2> reg{};
+    ServiceLifetime life{&reg};
+    const auto a=reg.register_service({"first",5},self_stop,&life);
+    if (!a.ok()) return false;
+    life.id=a.value;
+    if (reg.invoke(a.value,0,0)!=Status::ok || !life.checked || reg.active_count()!=0) return false;
+    const auto b=reg.register_service({"next",4},self_stop,&life);
+    if (!b.ok() || !b.value || b.value==a.value || reg.invoke(a.value,0,0)!=Status::out_of_range ||
+        reg.stop_service(b.value)!=Status::ok) return false;
+    return reg.register_service({"exhausted",9},self_stop,&life).status==Status::insufficient_space;
+}
+
 inline bool run_system_interfaces_tests() noexcept {
     using flightos::ipc::MessageChannel;
     using flightos::ipc::MessageHeader;
@@ -47,7 +74,7 @@ inline bool run_system_interfaces_tests() noexcept {
     if (!s1.ok() || !s2.ok() || s2.value != s1.value + 1U || chan.count() != 2) {
         return false;
     }
-    if (chan.send(3, 30, p2, sizeof(p2)).status != Status::insufficient_space || chan.dropped() != 1) {
+    if (chan.send(3, 30, p2, sizeof(p2)).status != Status::insufficient_space || chan.dropped() != 0) {
         return false;
     }
     if (chan.receive(hdr, buf, 2) != Status::insufficient_space || chan.count() != 2) {
@@ -63,6 +90,15 @@ inline bool run_system_interfaces_tests() noexcept {
         buf[0] != 4 || buf[1] != 5) {
         return false;
     }
+    // Retrying after backpressure consumes no extra sequence.
+    if (!chan.send(3, 30, p2, sizeof(p2)).ok() ||
+        chan.receive(hdr, buf, sizeof(buf)) != Status::ok ||
+        hdr.sequence != s2.value + 1U || chan.dropped() != 0) return false;
+    // An explicit permanent discard consumes exactly one sequence.
+    if (chan.report_drop() != s2.value + 2U || chan.dropped() != 1 ||
+        !chan.send(4, 40, p2, sizeof(p2)).ok() ||
+        chan.receive(hdr, buf, sizeof(buf)) != Status::ok ||
+        hdr.sequence != s2.value + 3U) return false;
     chan.reset();
     if (chan.count() != 0 || chan.dropped() != 0 || chan.available() != 2) {
         return false;
@@ -100,7 +136,12 @@ inline bool run_system_interfaces_tests() noexcept {
     if (reg.invoke(id1.value, 1U, 1U) != Status::out_of_range) {
         return false;
     }
-    return reg.find_by_name({"diag", 4}).status == Status::out_of_range;
+    if (reg.find_by_name({"diag", 4}).status != Status::out_of_range) {
+        return false;
+    }
+    // A stopped slot is reusable, and the old id stays dead.
+    const auto id3 = reg.register_service({"next", 4}, test_service_handler, &acc);
+    return id3.ok() && id3.value != id1.value && reg.invoke(id1.value, 1U, 1U) == Status::out_of_range && service_lifetime_test();
 }
 
 }

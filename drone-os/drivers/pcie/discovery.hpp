@@ -14,7 +14,7 @@ struct Inventory {
 // Direct-attached endpoint only. Prerequisite: a trained root port with bus
 // numbers already assigned by platform firmware; no bridges/switches/ARI.
 inline ProbeStatus discover_direct(const ConfigReader& reader, u8 root_bus, Inventory& out) noexcept {
-    out = {};
+    out = Inventory{};
     Inventory found{};
     const Bdf root{root_bus,0,0};
     u32 id{}, cls{}, hdr{}, buses{};

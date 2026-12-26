@@ -23,6 +23,33 @@ inline void task_b(void* ctx) noexcept {
     }
 }
 
+struct TaskLifetime {
+    scheduler::CooperativeScheduler<1,2>* sched{};
+    foundation::u32 id{};
+    bool checked{};
+};
+inline void self_complete(void* ctx) noexcept {
+    auto& life=*static_cast<TaskLifetime*>(ctx);
+    using foundation::Status;
+    life.checked=life.sched->complete_task(life.id)==Status::ok &&
+        life.sched->add_task(self_complete,ctx,{"other",5}).status==Status::insufficient_space &&
+        life.sched->run_once()==Status::invalid_argument;
+}
+inline bool task_lifetime_test() noexcept {
+    using foundation::Status;
+    scheduler::CooperativeScheduler<1,2> sched{};
+    TaskLifetime life{&sched};
+    const auto a=sched.add_task(self_complete,&life,{"first",5});
+    if (!a.ok()) return false;
+    life.id=a.value;
+    if (sched.run_once()!=Status::ok || !life.checked || sched.active_count()!=0) return false;
+    const auto b=sched.add_task(self_complete,&life,{"next",4});
+    if (!b.ok() || !b.value || b.value==a.value ||
+        sched.complete_task(a.value)!=Status::out_of_range ||
+        sched.complete_task(b.value)!=Status::ok) return false;
+    return sched.add_task(self_complete,&life,{"exhausted",9}).status==Status::insufficient_space;
+}
+
 inline bool run_scheduler_tests() noexcept {
     using flightos::scheduler::CooperativeScheduler;
     using foundation::Status;
@@ -74,7 +101,12 @@ inline bool run_scheduler_tests() noexcept {
     if (sched.complete_task(b.value) != Status::ok || sched.active_count() != 0) {
         return false;
     }
-    return sched.run_once() == Status::out_of_range;
+    if (sched.run_once() != Status::out_of_range) {
+        return false;
+    }
+    // Completed slots are reusable.
+    const auto d = sched.add_task(task_a, &trace, {"d", 1});
+    return d.ok() && d.value != a.value && d.value != b.value && sched.run_once() == Status::ok && task_lifetime_test();
 }
 
 }

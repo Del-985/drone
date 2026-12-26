@@ -2,6 +2,16 @@
 
 All notable changes to this repository are recorded here. Documentation tracks verified implementation state only.
 
+## [Unreleased] - Audit fixes
+
+Revisions to Claude’s initial audit series against 3a87200. QEMU-only boot changes; no physical hardware verification. See docs/audit-remediation.md.
+
+- Fixed the GCC build of the PCIe code and MSI setup on functions with fewer than 32 vectors.
+- Full-channel backpressure does not consume a sequence; an explicit permanent discard does. `MessageChannel` uses a single-producer/single-consumer acquire/release ring and bounded observer metrics.
+- The IRQ stub preserves `x18`; boot accepts EL2 or EL1 and checks alignment; `EXC: OK` now tests an exception.
+- Stopped service slots and completed task slots are reusable only after in-flight callbacks return. IDs exhaust instead of wrapping.
+- CI adds compiler-version coverage (explicit GCC 13), optimized EL1/EL2 boots, per-build ELF regeneration and sanitizers. Corrected modem and error-code notes.
+
 ## [0.8.0-dev] - Offline communications experiments
 
 Completed the scoped, mock-tested direct PCIe endpoint software path: configuration writes; BAR sizing, assignment and separate outbound memory aperture; MSI/MSI-X setup and 32-vector DesignWare receiver; gated bus mastering; streaming DMA buffer ownership; verified teardown and quarantine. Added host/QEMU endpoint tests and [audit handoff](docs/pcie-audit.md). No physical board backend, GIC/SMMU wiring or modem MHI implementation.
@@ -28,7 +38,7 @@ Added fixed-size offline record frames, CRC validation, per-stream sequence chec
 - `kmain.cpp` `.bss` self-test emitting `TLM: OK`.
 
 ### Fixed
-- Root-cause fix in `Makefile` (`a086c0b`): added `-mgeneral-regs-only` to `ARM_FLAGS` after `EXC: UNHANDLED` (`ESR: 0x01fe0000`) caught GCC emitting FP/SIMD instructions while `CPACR_EL1.FPEN` is disabled at EL1 reset.
+- Root-cause fix in `Makefile` (`a086c0b`): added `-mgeneral-regs-only` to `ARM_FLAGS` after `EXC: UNHANDLED` (`ESR: 0x1fe00000`) caught GCC emitting FP/SIMD instructions while `CPACR_EL1.FPEN` is disabled at EL1 reset.
 
 ### Verification
 - Verified by `Build checks` #59 (`a086c0b`, 54s); `ground-os/` untouched at `0.1.0`.

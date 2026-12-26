@@ -24,12 +24,15 @@ struct ServiceEntry {
     foundation::u64 calls = 0;
     foundation::u32 id = 0;
     ServiceState state = ServiceState::unused;
+    bool in_flight = false;
     foundation::TextView name{nullptr, 0};
 };
 
-template <foundation::usize MaxServices = 8>
+// Single owner, serialized calls. A stopped service cannot be reclaimed
+// until its handler has returned. IDs exhaust rather than wrap to stale IDs.
+template <foundation::usize MaxServices = 8, foundation::u32 LastId = UINT32_MAX>
 class ServiceRegistry {
-    static_assert(MaxServices > 0, "ServiceRegistry requires MaxServices > 0");
+    static_assert(MaxServices > 0 && LastId > 0, "ServiceRegistry requires slots and IDs");
 
 public:
     constexpr ServiceRegistry() noexcept = default;
@@ -41,9 +44,12 @@ public:
         if (handler == nullptr || !name.valid() || name.size == 0) {
             return {foundation::Status::invalid_argument, 0};
         }
+        if (!next_id_) return {foundation::Status::insufficient_space, 0};
         for (foundation::usize i = 0; i < MaxServices; ++i) {
-            if (entries_[i].state == ServiceState::unused) {
-                const foundation::u32 id = next_id_++;
+            if (!entries_[i].in_flight &&
+                (entries_[i].state == ServiceState::unused || entries_[i].state == ServiceState::stopped)) {
+                const foundation::u32 id = next_id_;
+                next_id_ = id == LastId ? 0U : id + 1U;
                 entries_[i].handler = handler;
                 entries_[i].context = context;
                 entries_[i].calls = 0;
@@ -63,8 +69,12 @@ public:
         foundation::u64 arg) noexcept {
         for (foundation::usize i = 0; i < MaxServices; ++i) {
             if (entries_[i].id == id && entries_[i].state == ServiceState::active) {
+                if (entries_[i].in_flight) return foundation::Status::invalid_argument;
                 entries_[i].calls += 1U;
-                return entries_[i].handler(entries_[i].context, op, arg);
+                entries_[i].in_flight = true;
+                const auto status = entries_[i].handler(entries_[i].context, op, arg);
+                entries_[i].in_flight = false;
+                return status;
             }
         }
         return foundation::Status::out_of_range;

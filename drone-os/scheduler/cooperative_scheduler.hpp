@@ -24,9 +24,11 @@ struct TaskSlot {
     foundation::TextView name{nullptr, 0};
 };
 
-template <foundation::usize MaxTasks = 8>
+// Single cooperative owner; not an IRQ or cross-core API. LastId permits
+// bounded identifier domains (and exhaustion testing). Zero is never issued.
+template <foundation::usize MaxTasks = 8, foundation::u32 LastId = UINT32_MAX>
 class CooperativeScheduler {
-    static_assert(MaxTasks > 0, "CooperativeScheduler requires MaxTasks > 0");
+    static_assert(MaxTasks > 0 && LastId > 0, "CooperativeScheduler requires slots and IDs");
 
 public:
     constexpr CooperativeScheduler() noexcept = default;
@@ -38,9 +40,12 @@ public:
         if (fn == nullptr || !name.valid()) {
             return {foundation::Status::invalid_argument, 0};
         }
+        if (!next_id_) return {foundation::Status::insufficient_space, 0};
         for (foundation::usize i = 0; i < MaxTasks; ++i) {
-            if (tasks_[i].state == TaskState::unused) {
-                const foundation::u32 id = next_id_++;
+            if (i != running_slot_ &&
+                (tasks_[i].state == TaskState::unused || tasks_[i].state == TaskState::completed)) {
+                const foundation::u32 id = next_id_;
+                next_id_ = id == LastId ? 0U : id + 1U;
                 tasks_[i].fn = fn;
                 tasks_[i].context = context;
                 tasks_[i].runs = 0;
@@ -55,12 +60,15 @@ public:
     }
 
     foundation::Status run_once() noexcept {
+        if (running_slot_ != MaxTasks) return foundation::Status::invalid_argument;
         for (foundation::usize offset = 0; offset < MaxTasks; ++offset) {
             const foundation::usize idx = (cursor_ + offset) % MaxTasks;
             if (tasks_[idx].state == TaskState::ready) {
                 cursor_ = (idx + 1U) % MaxTasks;
                 tasks_[idx].runs += 1U;
+                running_slot_ = idx;
                 tasks_[idx].fn(tasks_[idx].context);
+                running_slot_ = MaxTasks;
                 ++total_dispatches_;
                 return foundation::Status::ok;
             }
@@ -94,6 +102,7 @@ public:
 private:
     TaskSlot tasks_[MaxTasks]{};
     foundation::usize cursor_ = 0;
+    foundation::usize running_slot_ = MaxTasks;
     foundation::usize active_count_ = 0;
     foundation::u64 total_dispatches_ = 0;
     foundation::u32 next_id_ = 1;

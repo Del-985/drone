@@ -1,10 +1,11 @@
 HOST_CXX ?= c++
 ARM_CXX ?= aarch64-linux-gnu-g++
 ARM_CC ?= aarch64-linux-gnu-gcc
+OPT ?= -O0
 FLAGS := -std=c++20 -Wall -Wextra -Wpedantic -Werror
 FLIGHTOS_VERSION := $(shell cat drone-os/VERSION)
-ARM_FLAGS := $(FLAGS) -ffreestanding -fno-exceptions -fno-rtti -mgeneral-regs-only -mstrict-align
-.PHONY: all test arm-check drone-os drone-os-kernel ground-os clean
+ARM_FLAGS := $(FLAGS) -ffreestanding -fno-exceptions -fno-rtti -mgeneral-regs-only -mstrict-align $(OPT)
+.PHONY: all test test-sanitize arm-check drone-os drone-os-kernel ground-os clean
 all: test
 test:
 	mkdir -p build
@@ -13,6 +14,14 @@ test:
 	$(HOST_CXX) $(FLAGS) -O2 -ffreestanding -fno-builtin -Ishared/include -c drone-os/kernel/runtime.cpp -o build/runtime-host.o
 	$(HOST_CXX) $(FLAGS) -fno-builtin tests/runtime_memset_test.cpp build/runtime-host.o -o build/memset-test
 	./build/memset-test
+	$(HOST_CXX) $(FLAGS) -O2 -pthread -Ishared/include -Idrone-os tests/ipc_stress.cpp -o build/ipc-stress-host
+	./build/ipc-stress-host
+test-sanitize:
+	mkdir -p build
+	$(HOST_CXX) $(FLAGS) -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Ishared/include tests/smoke.cpp -o build/smoke-asan
+	./build/smoke-asan
+	$(HOST_CXX) $(FLAGS) -O1 -g -fsanitize=thread -pthread -Ishared/include -Idrone-os tests/ipc_stress.cpp -o build/ipc-stress
+	./build/ipc-stress
 arm-check: drone-os ground-os drone-os-kernel
 drone-os:
 	mkdir -p build/drone-os

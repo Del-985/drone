@@ -264,14 +264,22 @@ public:
         const u16 mask_off=static_cast<u16>(off+(c.msi_64?16:12));
         if (static_cast<u32>(data_off)+4>256 || (maskable && static_cast<u32>(mask_off)+8>256))
             return abort(b);
+        // Modify and verify implemented mask bits only. Keep the original
+        // reserved bits even when they are not zero.
+        const u32 capable=(cap>>17)&7U;
+        const u32 implemented=capable==5?UINT32_MAX:((1U<<(1U<<capable))-1U);
+        u32 saved_mask{};
+        if (maskable && !read32(b,dev,mask_off,saved_mask)) return abort(b);
+        const u32 reserved=saved_mask&~implemented;
+        const u32 selected=count==32?UINT32_MAX:((1U<<count)-1U);
         u8 mme=0; for (u8 n=count;n>1;n>>=1) ++mme;
         const u32 configured=(cap&~(0x71U<<16))|(static_cast<u32>(mme)<<20);
-        if ((maskable && !b.write_verify(dev,mask_off,UINT32_MAX)) ||
+        if ((maskable && !b.write_verify(dev,mask_off,reserved|implemented,implemented)) ||
             !b.write_verify(dev,off+4,static_cast<u32>(route.address)) ||
             (c.msi_64 && !b.write_verify(dev,off+8,static_cast<u32>(route.address>>32))) ||
             !b.write_verify(dev,data_off,route.data,0xffffU) ||
             !b.write_verify(dev,off,configured|(1U<<16),0x71U<<16) ||
-            (maskable && !b.write_verify(dev,mask_off,count==32?0U:~((1U<<count)-1U))))
+            (maskable && !b.write_verify(dev,mask_off,reserved|(implemented&~selected),implemented)))
             return abort(b);
         phase_=EndpointPhase::interrupts_ready; return true;
     }

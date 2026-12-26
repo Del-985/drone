@@ -4,13 +4,51 @@ permissions:
   contents: read
 jobs:
   checks:
-    runs-on: ubuntu-latest
+    name: checks (${{ matrix.toolchain }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - toolchain: gcc-13
+            runner: ubuntu-24.04
+            packages: g++-13 g++-13-aarch64-linux-gnu gcc-13-aarch64-linux-gnu
+            host_cxx: g++-13
+            arm_cxx: aarch64-linux-gnu-g++-13
+            arm_cc: aarch64-linux-gnu-gcc-13
+          - toolchain: current-gcc
+            runner: ubuntu-latest
+            packages: g++ g++-aarch64-linux-gnu
+            host_cxx: g++
+            arm_cxx: aarch64-linux-gnu-g++
+            arm_cc: aarch64-linux-gnu-gcc
+    env:
+      HOST_CXX: ${{ matrix.host_cxx }}
+      ARM_CXX: ${{ matrix.arm_cxx }}
+      ARM_CC: ${{ matrix.arm_cc }}
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y g++-aarch64-linux-gnu qemu-system-arm
+      - run: sudo apt-get update && sudo apt-get install -y ${{ matrix.packages }} qemu-system-arm
+      - name: Record toolchain versions
+        run: |
+          "$HOST_CXX" --version
+          "$ARM_CXX" --version
+          "$ARM_CC" --version
+          clang++ --version
+          qemu-system-aarch64 --version
       - run: make test
       - run: make clean && make test HOST_CXX=clang++
       - run: make arm-check
       - run: sh tools/check-reproducibility.sh
-      - run: sh tools/test-qemu-boot.sh
+      - name: Sanitizers (ephemeral hosted runner)
+        run: |
+          sudo sysctl vm.mmap_rnd_bits=28  # ThreadSanitizer needs a smaller ASLR range
+          make test-sanitize
+      - name: Boot at each optimisation level, from EL1 and EL2
+        run: |
+          for opt in -O0 -O2 -Os; do
+            for machine in virt virt,virtualization=on; do
+              OPT=$opt QEMU_MACHINE=$machine sh tools/test-qemu-boot.sh
+            done
+          done
       - run: sh tools/check-emulator.sh
