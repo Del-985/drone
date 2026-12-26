@@ -1,6 +1,7 @@
 #include "../tests/offline_frame_test.hpp"
 #include "../tests/fn990a40_test.hpp"
 #include "../tests/usb_host_test.hpp"
+#include "../tests/pcie_test.hpp"
 #include "checked_math.hpp"
 #include "version.hpp"
 #include "drivers/pl011_uart.hpp"
@@ -303,6 +304,11 @@ extern "C" void flightos_kernel_main() {
         for (;;) {}
     }
     write_cstr("COMMS: OK\n");
+    if (!flightos::tests::pcie_checks::run()) {
+        write_cstr("PCIE MOCK: FAIL\n");
+        halt();
+    }
+    write_cstr("PCIE MOCK: OK\n");
     if (!flightos::tests::usb_checks::run()) {
         write_cstr("USB MOCK: FAIL\n");
         halt();

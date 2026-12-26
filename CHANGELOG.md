@@ -4,6 +4,8 @@ All notable changes to this repository are recorded here. Documentation tracks v
 
 ## [0.8.0-dev] - Offline communications experiments
 
+Selected PCIe as the primary FN990A40 interface, retaining USB as intended fallback. Added read-only direct PCIe discovery, BAR/capability inspection, memory-window allocation planning, provisional S32G3 resources/Type-0 routing, and host/QEMU mock tests. No physical PCIe access, bus mastering, MHI or fallback mode switching yet.
+
 Added bounded USB 2.0 high-speed enumeration, descriptor parsing, EHCI endpoint-zero queue-head/qTD construction and completion decoding, S32G3 USB resource metadata, and host/QEMU mock tests. Physical MMIO, PHY, DMA activation and modem binding remain pending.
 
 Added a transport-independent FN990A40 read-only AT commissioning probe with bounded response parsing, model verification, timeout/error handling, typed registration and SIM observations, firmware telemetry adapter, and mock tests.

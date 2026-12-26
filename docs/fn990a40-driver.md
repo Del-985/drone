@@ -9,7 +9,7 @@ The FN990A40 is the selected cellular module. This pass implements its read-only
 - The supplied Software Integration and Development Guide for Linux USB Platforms 41114212, 3.05, is a Sierra Wireless document. It is not used as evidence for Telit interface numbering or USB identifiers.
 - The FCC user-manual PDF supplied is a webpage capture. The hardware-specific decisions in this stage use the actual Rev 12 Telit hardware design guide.
 
-USB is the initial bench interface assumption. Keep the shipped USB composition unchanged and query it first. The actual S32G3 carrier, host controller, endpoint/interface map, driver binding and packet data interface are not yet established. The separate Telit software user guide 1VV0301750 and actual USB enumeration data would be useful for the next implementation stage.
+PCIe is the selected primary host interface; USB is retained as intended fallback. The USB-default mode and USB composition query are relevant to USB commissioning, not proof of availability in PCIe endpoint mode. The hardware guide states that normal AT and mobile data use PCIe when selected during power-up; USB then has limited debugging/specific functions. The actual carrier, MHI channel map, driver binding and packet data interface remain unverified. See [PCIe host foundation](pcie-host.md).
 
 ## Read-only probe sequence
 
@@ -35,4 +35,4 @@ The firmware adapter can publish an observed modem revision to the existing type
 
 ## Remaining work
 
-The [USB host foundation](usb-host.md) now provides mock-tested enumeration and EHCI control schedule construction. Implement verified physical S32G3 host bring-up and DMA transport, obtain bench descriptors, and map the real modem AT interface. Validate the read-only sequence on the selected firmware, then separately design a data-session interface for the confirmed USB composition. The current mock tests verify fragmented responses, echo, interleaved URCs, model mismatch, bounded parsing, timeout, clock regression, and optional-command errors. QEMU uses only simulated responses; no modem or network traffic is involved.
+The [PCIe host foundation](pcie-host.md) provides mock-tested configuration discovery and BAR resource planning. Next implement verified physical S32G3 PCIe host bring-up and isolated DMA, obtain the actual A40 PCIe identity and MHI channel layout, and bind the real AT stream before testing the read-only sequence. Retain the [USB host foundation](usb-host.md) for separately validated fallback; mode changes and modem resets have not been implemented. Packet data remains a separate stage. The current mock tests verify fragmented responses, echo, interleaved URCs, model mismatch, bounded parsing, timeout, clock regression, and optional-command errors. QEMU uses only simulated responses; no modem or network traffic is involved.

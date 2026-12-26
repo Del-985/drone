@@ -6,7 +6,7 @@ This stage is an isolated USB 2.0 high-speed protocol and EHCI control-transfer 
 
 The NXP S32G-VNP-RDB3 exposes a USB 2.0 host/device port (J4, Micro-AB) via a USB3340 ULPI PHY. The public S32G3 device tree describes the controller at 0x44064000 (0x200 bytes), USBMISC at 0x44064200 (0x200 bytes), and GIC SPI indices 211 and 212. These resource descriptions do not constitute verified MMU mappings, clock initialization, reset sequences, DMA mappings, or IRQ dispatch configuration.
 
-Telit FN990 Family Hardware Design Guide 1VV0301752 Rev 12 describes backwards compatibility with USB 2.0 high-speed and a 30 x 52 mm module. The RDB3's native USB port is limited to 480 Mb/s signaling (not application throughput). A compatible independently powered adapter/carrier is needed for the bench module. Do not assume that the board's 2242 M.2 slots accept the modem; PCIe remains a separate interface evaluation.
+Telit FN990 Family Hardware Design Guide 1VV0301752 Rev 12 describes backwards compatibility with USB 2.0 high-speed and a 30 x 52 mm module. The RDB3's native USB port is limited to 480 Mb/s signaling (not application throughput). A compatible independently powered adapter/carrier is needed for the bench module. Do not assume that the board's 2242 M.2 slots accept the modem; PCIe is now the selected primary transport. USB is the intended fallback and bench/diagnostic path, not yet a validated alternate functioning data path. See [PCIe host foundation](pcie-host.md).
 
 References:
 - [Public S32G3 device tree, pinned revision](https://code.googlesource.com/linux/torvalds/linux/+/307b9ddbbcf987db77d52da6f9ff5b4096ac9599/arch/arm64/boot/dts/freescale/s32g3.dtsi)
