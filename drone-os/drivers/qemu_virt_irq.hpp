@@ -41,6 +41,12 @@ inline foundation::u64 read_cntfrq_el0() noexcept {
     return value;
 }
 
+inline foundation::u64 read_cntpct_el0() noexcept {
+    foundation::u64 value = 0;
+    asm volatile("isb; mrs %0, cntpct_el0" : "=r"(value) : : "memory");
+    return value;
+}
+
 inline void write_cntp_tval_el0(foundation::u64 value) noexcept {
     asm volatile("msr cntp_tval_el0, %0" : : "r"(value));
 }

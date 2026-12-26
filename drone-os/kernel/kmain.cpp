@@ -10,6 +10,7 @@
 #include "ipc/message_channel.hpp"
 #include "services/service_registry.hpp"
 #include "diagnostics/offline_recorder.hpp"
+#include "telemetry/kernel_producers.hpp"
 
 static_assert(foundation::major == 0 && foundation::minor == 2);
 static_assert(foundation::checked_add(1, 2).ok());
@@ -35,12 +36,13 @@ flightos::services::ServiceRegistry<2> self_test_registry;
 foundation::u64 self_test_service_acc = 0;
 flightos::diagnostics::OfflineRecorder<4> self_test_recorder;
 
-flightos::offline::State offline_state{};
+flightos::live::Store live_store{};
 
 bool telemetry_self_test() noexcept {
     using namespace flightos::offline;
     self_test_recorder.reset();
-    if (offline_state.self_test_passed.validity != Validity::unavailable) return false;
+    const auto initial = live_store.sample(Id::self_test_passed);
+    if (!initial.ok() || initial.value.validity != Validity::unavailable) return false;
     const auto result = self_test_recorder.record(1, 103, 42, pack(true), Validity::valid);
     flightos::ipc::MessageHeader header{};
     flightos::diagnostics::OfflineRecord record{};
@@ -136,8 +138,7 @@ foundation::u64 address_of(const foundation::u8* symbol) noexcept {
     return static_cast<foundation::u64>(reinterpret_cast<uintptr_t>(symbol));
 }
 
-bool memory_self_test() noexcept {
-    using flightos::memory::BumpAllocator;
+bool memory_self_test(flightos::memory::BumpAllocator& arena) noexcept {
     using flightos::memory::FixedPool;
     using flightos::memory::RegionKind;
 
@@ -172,8 +173,7 @@ bool memory_self_test() noexcept {
         return false;
     }
 
-    const foundation::usize heap_capacity = static_cast<foundation::usize>(heap_end - heap_start);
-    BumpAllocator arena(_heap_start, heap_capacity);
+    if (arena.capacity() != heap_end - heap_start) return false;
     const auto first = arena.allocate(32, 16);
     const auto second = arena.allocate(64, 64);
     if (!first.ok() || !second.ok() ||
@@ -211,6 +211,7 @@ bool memory_self_test() noexcept {
             return false;
         }
     }
+    arena.reset();
     return pool.in_use() == 0 && pool.available() == pool.capacity();
 }
 
@@ -245,11 +246,18 @@ void halt() noexcept {
 
 extern "C" void flightos_kernel_main() {
     using flightos::platform::qemu_virt::write_cstr;
-    write_cstr("FlightOS 0.8.0-dev\n");
+    using namespace flightos::platform::qemu_virt;
+    const auto started = read_cntpct_el0();
+    const auto frequency = read_cntfrq_el0();
+    write_cstr("FlightOS " FLIGHTOS_VERSION "\n");
     write_cstr("TARGET: qemu-virt-aarch64\n");
     flightos_install_vectors();
     write_cstr("EXC: OK\n");
-    if (!memory_self_test()) {
+    const auto heap_start = address_of(_heap_start);
+    const auto heap_end = address_of(_heap_end);
+    if (heap_end <= heap_start) halt();
+    flightos::memory::BumpAllocator arena(_heap_start, static_cast<foundation::usize>(heap_end-heap_start));
+    if (!memory_self_test(arena)) {
         write_cstr("MEM: FAIL\n");
         halt();
     }
@@ -293,6 +301,36 @@ extern "C" void flightos_kernel_main() {
         for (;;) {}
     }
     write_cstr("COMMS: OK\n");
+    const auto boot_time = flightos::live::elapsed_ns(started, read_cntpct_el0(), frequency);
+    constexpr char firmware[] = FLIGHTOS_VERSION;
+    if (!boot_time.ok() ||
+        !flightos::live::publish_boot(live_store, {firmware, sizeof(firmware)-1}, boot_time.value, true) ||
+        !flightos::live::sample_heap(live_store, arena, boot_time.value)) {
+        write_cstr("LIVE: FAIL\n");
+        halt();
+    }
+    write_cstr("LIVE: OK\n");
     write_cstr("BOOT: OK\n");
-    halt();
+    // Sample the running kernel on the foreground context. Timer IRQs only wake it.
+    flightos_enable_irq();
+    auto last = boot_time.value;
+    for (;;) {
+        const auto now = flightos::live::elapsed_ns(started, read_cntpct_el0(), frequency);
+        if (!now.ok() || now.value < last) {
+            write_cstr("LIVE: FAIL\n");
+            halt();
+        }
+        if (now.value - last >= 1000000000ULL) {
+            if (!flightos::live::sample_heap(live_store, arena, now.value)) halt();
+            const auto sample = live_store.sample(flightos::offline::Id::memory_available_bytes);
+            if (!sample.ok() || sample.value.validity != flightos::offline::Validity::valid) halt();
+            write_cstr("LIVE HEAP NS: 0x");
+            write_hex64(sample.value.timestamp);
+            write_cstr(" BYTES: 0x");
+            write_hex64(flightos::diagnostics::read_le64(sample.value.value.bytes));
+            write_cstr("\n");
+            last = now.value;
+        }
+        asm volatile("wfi");
+    }
 }

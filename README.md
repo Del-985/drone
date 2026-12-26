@@ -17,7 +17,8 @@ Experimental embedded operating systems research. No flight-ready software, oper
 - **Offline telemetry architecture (`0.7.0-dev` complete on QEMU `virt`):** 100-field offline dictionary wired into bounded little-endian recorder over the `0.6.0` IPC channel is verified at commit `a086c0b` / CI `Build checks` #59. Verified QEMU `virt` boot markers: `FlightOS 0.7.0-dev`, `TARGET: qemu-virt-aarch64`, `EXC: OK`, `MEM: OK`, `TIMER: OK`, `SCHED: OK`, `IPC: OK`, `SVC: OK`, `TLM: OK`, `BOOT: OK`.
 - **Communications experiment (0.8.0-dev):** In-memory framing and sequence checks for offline records. See [protocol notes](docs/offline-frames.md).
 - **Implemented (offline / header-only):** Shared C++20 utilities under `shared/include/` (`0.2.0`), offline diagnostic record contracts, telemetry schema, and a 52-field typed offline dictionary across nine categories. See [offline schema](docs/offline-schema.md) for scope and types.
-- **Not implemented:** MMU/page tables, general-purpose runtime memory management, production device drivers, live telemetry, live communications, or S32G-VNP-RDB3 memory integration and hardware execution.
+- **Live kernel diagnostics (QEMU only):** A typed single-context state store accepts measured kernel boot duration, build/schema identity, completed self-test outcome, and managed heap capacity/availability. The foreground loop emits recurring timestamped heap samples on the emulator serial console. No real aircraft or network integration.
+- **Not implemented:** MMU/page tables, general-purpose runtime memory management, production device drivers, live aircraft sensor telemetry, live network communications, or S32G-VNP-RDB3 memory integration and hardware execution.
 
 ## Build & Verification Commands
 

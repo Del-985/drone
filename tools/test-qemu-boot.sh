@@ -34,6 +34,7 @@ for marker in \
     'SVC: OK' \
     'TLM: OK' \
     'COMMS: OK' \
+    'LIVE: OK' \
     'BOOT: OK'
 do
     if ! grep -F -x "$marker" "$normalized" >/dev/null; then
@@ -41,3 +42,15 @@ do
         exit 1
     fi
 done
+
+# Require recurring samples from the actual foreground runtime after boot.
+if grep -E 'EXC: UNHANDLED|LIVE: FAIL' "$normalized" >/dev/null; then
+    exit 1
+fi
+awk '/^LIVE HEAP NS: 0x[0-9a-f]+ BYTES: 0x[0-9a-f]+$/ {
+    if (length($4) != 18 || length($6) != 18 || $6 == "0x0000000000000000") exit 1
+    stamp = "x" $4
+    if (count && stamp <= previous) exit 1
+    previous = stamp
+    count++
+} END { if (count < 2) exit 1 }' "$normalized"
