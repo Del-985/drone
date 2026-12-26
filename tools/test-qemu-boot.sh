@@ -34,6 +34,7 @@ for marker in \
     'SVC: OK' \
     'TLM: OK' \
     'COMMS: OK' \
+    'USB MOCK: OK' \
     'MODEM MOCK: OK' \
     'LIVE: OK' \
     'BOOT: OK'
