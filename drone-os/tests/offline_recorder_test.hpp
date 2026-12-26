@@ -30,6 +30,13 @@ inline bool run_offline_recorder_tests() noexcept {
     for (usize i=0; i<out.value.length; ++i)
         if (out.value.bytes[i] != static_cast<u8>(identifier.value.bytes[i])) return false;
     rec.reset();
+    if (rec.record(1, 603, 1, pack(u16{10001}), Validity::valid).ok() ||
+        rec.record(1, 604, 1, pack(i32{-273151}), Validity::valid).ok() ||
+        rec.record(1, 500, 1, pack(static_cast<InspectionResult>(255)), Validity::valid).ok() ||
+        rec.count() != 0) return false;
+    if (!rec.record(1, 604, 1, pack(i32{-30000}), Validity::valid).ok() ||
+        rec.pop(hdr, out) != Status::ok || read_int32(out.value) != -30000) return false;
+    rec.reset();
     return rec.count() == 0 && rec.dropped() == 0 && rec.available() == 2;
 }
 }

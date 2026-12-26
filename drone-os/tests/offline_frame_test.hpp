@@ -55,7 +55,12 @@ inline bool offline_frame_test() noexcept {
         {123, offline::pack(foundation::u32{0x12345678}), 102, offline::Category::diagnostics, telemetry::Validity::valid},
         {123, offline::pack(offline::ResetReason::watchdog), 104, offline::Category::diagnostics, telemetry::Validity::valid},
         {123, offline::pack(text.value), 120, offline::Category::inventory, telemetry::Validity::valid},
-        {123, offline::missing(offline::Type::boolean), 130, offline::Category::maintenance, telemetry::Validity::unavailable}
+        {123, offline::missing(offline::Type::boolean), 130, offline::Category::maintenance, telemetry::Validity::unavailable},
+        {123, offline::pack(offline::i32{-30000}), 604, offline::Category::energy_records, telemetry::Validity::valid},
+        {123, offline::pack(offline::u16{10000}), 603, offline::Category::energy_records, telemetry::Validity::valid},
+        {123, offline::pack(offline::InspectionResult::failed), 700, offline::Category::airframe_records, telemetry::Validity::valid},
+        {123, offline::pack(offline::UpdateResult::rolled_back), 303, offline::Category::software, telemetry::Validity::valid},
+        {123, offline::pack(offline::FaultSeverity::warning), 901, offline::Category::fault_records, telemetry::Validity::valid}
     };
     u32 seq = 5;
     for (const auto& sample : cases) {

@@ -17,7 +17,7 @@ One 58-byte frame carries one typed offline record. Integers use little-endian o
 | 22 | 32 | Value bytes, zero padded |
 | 54 | 4 | CRC-32/ISO-HDLC over bytes 0 through 53 |
 
-Version-1 frames are rejected. Validity, category, type, length, value range and zero padding are validated against the dictionary. See [schema](offline-schema.md).
+Version-1 frames are rejected. Schema revision 3 adds type and field identifiers without changing the version-2 frame layout. Earlier readers reject unregistered field IDs. Validity, category, type, length, value range and zero padding are validated against the dictionary. See [schema](offline-schema.md).
 
 Use one receiver per ordered stream and recreate it when the recorder resets. The first valid frame establishes a baseline. A forward distance of 2 through 2^31−1 accepts the newer sample and flags a gap. Late frames and the ambiguous half-range are stale. A repeated last sequence is a duplicate. Rejections preserve the output and baseline.
 

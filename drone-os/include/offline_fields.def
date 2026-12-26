@@ -10,3 +10,63 @@ FLIGHTOS_OFFLINE_FIELD(111, schema_revision, u16, software, none)
 FLIGHTOS_OFFLINE_FIELD(120, hardware_revision, Identifier, inventory, none)
 FLIGHTOS_OFFLINE_FIELD(121, airframe_serial_number, Identifier, inventory, none)
 FLIGHTOS_OFFLINE_FIELD(130, maintenance_required, bool, maintenance, none)
+
+// System diagnostics (snapshots).
+FLIGHTOS_OFFLINE_FIELD(200, kernel_panic_count, u32, diagnostics, count)
+FLIGHTOS_OFFLINE_FIELD(201, watchdog_reset_count, u32, diagnostics, count)
+FLIGHTOS_OFFLINE_FIELD(202, boot_duration_ns, u64, diagnostics, nanoseconds)
+FLIGHTOS_OFFLINE_FIELD(203, memory_total_bytes, u64, diagnostics, bytes)
+FLIGHTOS_OFFLINE_FIELD(204, memory_available_bytes, u64, diagnostics, bytes)
+FLIGHTOS_OFFLINE_FIELD(205, storage_total_bytes, u64, diagnostics, bytes)
+FLIGHTOS_OFFLINE_FIELD(206, storage_available_bytes, u64, diagnostics, bytes)
+FLIGHTOS_OFFLINE_FIELD(207, diagnostic_records_dropped, u64, diagnostics, count)
+
+// Software and build identity.
+FLIGHTOS_OFFLINE_FIELD(300, bootloader_version, Identifier, software, none)
+FLIGHTOS_OFFLINE_FIELD(301, build_identifier, Identifier, software, none)
+FLIGHTOS_OFFLINE_FIELD(302, configuration_revision, u32, software, none)
+FLIGHTOS_OFFLINE_FIELD(303, update_result, UpdateResult, software, none)
+
+// Asset inventory.
+FLIGHTOS_OFFLINE_FIELD(400, board_serial_number, Identifier, inventory, none)
+FLIGHTOS_OFFLINE_FIELD(401, board_model, Identifier, inventory, none)
+FLIGHTOS_OFFLINE_FIELD(402, asset_identifier, Identifier, inventory, none)
+
+// Maintenance records.
+FLIGHTOS_OFFLINE_FIELD(500, inspection_result, InspectionResult, maintenance, none)
+FLIGHTOS_OFFLINE_FIELD(501, inspection_record_identifier, Identifier, maintenance, none)
+FLIGHTOS_OFFLINE_FIELD(502, service_record_identifier, Identifier, maintenance, none)
+FLIGHTOS_OFFLINE_FIELD(503, cumulative_service_hours, u32, maintenance, hours)
+FLIGHTOS_OFFLINE_FIELD(504, maintenance_ticket_open_count, u32, maintenance, count)
+FLIGHTOS_OFFLINE_FIELD(505, calibration_record_identifier, Identifier, maintenance, none)
+
+// Energy maintenance records from completed bench inspections.
+FLIGHTOS_OFFLINE_FIELD(600, battery_serial_number, Identifier, energy_records, none)
+FLIGHTOS_OFFLINE_FIELD(601, battery_charge_cycle_count, u32, energy_records, count)
+FLIGHTOS_OFFLINE_FIELD(602, battery_inspection_result, InspectionResult, energy_records, none)
+FLIGHTOS_OFFLINE_FIELD(603, battery_capacity_basis_points, u16, energy_records, basis_points)
+FLIGHTOS_OFFLINE_FIELD(604, battery_inspection_temperature_mc, i32, energy_records, millidegrees_celsius)
+
+// Airframe and equipment inspection records.
+FLIGHTOS_OFFLINE_FIELD(700, structure_inspection_result, InspectionResult, airframe_records, none)
+FLIGHTOS_OFFLINE_FIELD(701, enclosure_inspection_result, InspectionResult, airframe_records, none)
+FLIGHTOS_OFFLINE_FIELD(702, airframe_inspection_identifier, Identifier, airframe_records, none)
+FLIGHTOS_OFFLINE_FIELD(703, corrosion_observed, bool, airframe_records, none)
+
+// Communications equipment maintenance records.
+FLIGHTOS_OFFLINE_FIELD(800, modem_serial_number, Identifier, communications_records, none)
+FLIGHTOS_OFFLINE_FIELD(801, modem_firmware_version, Identifier, communications_records, none)
+FLIGHTOS_OFFLINE_FIELD(802, connector_inspection_result, InspectionResult, communications_records, none)
+FLIGHTOS_OFFLINE_FIELD(803, cable_inspection_result, InspectionResult, communications_records, none)
+
+// Recorded fault summaries.
+FLIGHTOS_OFFLINE_FIELD(900, last_fault_code, Identifier, fault_records, none)
+FLIGHTOS_OFFLINE_FIELD(901, last_fault_severity, FaultSeverity, fault_records, none)
+FLIGHTOS_OFFLINE_FIELD(902, unresolved_fault_count, u32, fault_records, count)
+FLIGHTOS_OFFLINE_FIELD(903, archived_fault_count, u32, fault_records, count)
+
+// Offline record history.
+FLIGHTOS_OFFLINE_FIELD(1000, archive_identifier, Identifier, history, none)
+FLIGHTOS_OFFLINE_FIELD(1001, stored_record_count, u64, history, count)
+FLIGHTOS_OFFLINE_FIELD(1002, exported_record_count, u64, history, count)
+FLIGHTOS_OFFLINE_FIELD(1003, rejected_record_count, u64, history, count)

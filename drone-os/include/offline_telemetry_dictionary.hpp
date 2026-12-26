@@ -7,13 +7,24 @@ using foundation::u16;
 using foundation::u32;
 using foundation::u64;
 using foundation::usize;
+using i32 = int32_t;
 using telemetry::Validity;
 
-inline constexpr u16 schema_version = 2;
-enum class Category : u8 { diagnostics, software, maintenance, inventory };
-enum class Unit : u8 { none, count };
-enum class Type : u8 { boolean = 1, uint16, uint32, uint64, identifier, reset_reason };
+inline constexpr u16 schema_version = 3;
+enum class Category : u8 {
+    diagnostics, software, maintenance, inventory, energy_records,
+    airframe_records, communications_records, fault_records, history
+};
+enum class Unit : u8 { none, count, nanoseconds, bytes, hours, basis_points, millidegrees_celsius };
+enum class Type : u8 {
+    boolean = 1, uint16, uint32, uint64, identifier, reset_reason,
+    int32, inspection_result, update_result, fault_severity
+};
 enum class ResetReason : u8 { unknown, power_on, software, watchdog, brownout, external };
+
+enum class InspectionResult : u8 { unknown, passed, failed, deferred };
+enum class UpdateResult : u8 { unknown, succeeded, failed, rolled_back };
+enum class FaultSeverity : u8 { unknown, informational, warning, error, critical };
 
 inline constexpr usize value_capacity = 32;
 
@@ -55,6 +66,11 @@ template<> struct TypeOf<u64> { static constexpr Type value = Type::uint64; };
 template<> struct TypeOf<Identifier> { static constexpr Type value = Type::identifier; };
 template<> struct TypeOf<ResetReason> { static constexpr Type value = Type::reset_reason; };
 
+template<> struct TypeOf<i32> { static constexpr Type value = Type::int32; };
+template<> struct TypeOf<InspectionResult> { static constexpr Type value = Type::inspection_result; };
+template<> struct TypeOf<UpdateResult> { static constexpr Type value = Type::update_result; };
+template<> struct TypeOf<FaultSeverity> { static constexpr Type value = Type::fault_severity; };
+
 struct State {
 #define FLIGHTOS_OFFLINE_FIELD(id, name, type, category, unit) Field<type> name{};
 #include "offline_fields.def"
@@ -85,6 +101,18 @@ constexpr bool unique() noexcept {
     return true;
 }
 static_assert(unique());
+constexpr bool units_valid() noexcept {
+    for (const auto& def : dictionary) {
+        if (def.unit == Unit::basis_points && def.type != Type::uint16) return false;
+        if (def.unit == Unit::millidegrees_celsius && def.type != Type::int32) return false;
+        if ((def.unit == Unit::nanoseconds || def.unit == Unit::bytes) && def.type != Type::uint64) return false;
+        if (def.unit == Unit::hours && def.type != Type::uint32) return false;
+        if (def.unit == Unit::count && def.type != Type::uint16 &&
+            def.type != Type::uint32 && def.type != Type::uint64) return false;
+    }
+    return true;
+}
+static_assert(units_valid());
 
 constexpr foundation::Result<Definition> describe(u16 id) noexcept {
     for (const auto& def : dictionary)
@@ -114,6 +142,16 @@ constexpr Value pack(u64 v) noexcept { return integer_value(Type::uint64, 8, v);
 constexpr Value pack(ResetReason v) noexcept {
     return integer_value(Type::reset_reason, 1, static_cast<u8>(v));
 }
+constexpr Value pack(i32 v) noexcept { return integer_value(Type::int32, 4, static_cast<u32>(v)); }
+constexpr Value pack(InspectionResult v) noexcept {
+    return integer_value(Type::inspection_result, 1, static_cast<u8>(v));
+}
+constexpr Value pack(UpdateResult v) noexcept {
+    return integer_value(Type::update_result, 1, static_cast<u8>(v));
+}
+constexpr Value pack(FaultSeverity v) noexcept {
+    return integer_value(Type::fault_severity, 1, static_cast<u8>(v));
+}
 constexpr Value pack(const Identifier& v) noexcept {
     Value result{};
     result.type = Type::identifier;
@@ -128,6 +166,19 @@ constexpr Value missing(Type type) noexcept {
     return result;
 }
 
+constexpr u32 read_uint32(const Value& v) noexcept {
+    u32 result = 0;
+    for (usize i=0; i<4; ++i) result |= static_cast<u32>(v.bytes[i]) << (8*i);
+    return result;
+}
+
+constexpr i32 read_int32(const Value& v) noexcept {
+    const u32 raw = read_uint32(v);
+    // Avoid an out-of-range unsigned-to-signed conversion.
+    return raw <= 0x7fffffffU ? static_cast<i32>(raw)
+        : -1 - static_cast<i32>(0xffffffffU - raw);
+}
+
 constexpr bool valid_value(const Definition& def, const Value& v, Validity validity) noexcept {
     if (v.type != def.type || v.length > value_capacity) return false;
     for (usize i=v.length; i<value_capacity; ++i)
@@ -137,7 +188,19 @@ constexpr bool valid_value(const Definition& def, const Value& v, Validity valid
                v.length == 0;
     switch (v.type) {
     case Type::boolean: return v.length == 1 && v.bytes[0] <= 1;
-    case Type::uint16: return v.length == 2;
+    case Type::uint16:
+        return v.length == 2 &&
+            (def.unit != Unit::basis_points ||
+             (static_cast<u32>(v.bytes[0]) | (static_cast<u32>(v.bytes[1]) << 8)) <= 10000U);
+    case Type::int32:
+        return v.length == 4 &&
+            (def.unit != Unit::millidegrees_celsius || read_int32(v) >= -273150);
+    case Type::inspection_result:
+        return v.length == 1 && v.bytes[0] <= static_cast<u8>(InspectionResult::deferred);
+    case Type::update_result:
+        return v.length == 1 && v.bytes[0] <= static_cast<u8>(UpdateResult::rolled_back);
+    case Type::fault_severity:
+        return v.length == 1 && v.bytes[0] <= static_cast<u8>(FaultSeverity::critical);
     case Type::uint32: return v.length == 4;
     case Type::uint64: return v.length == 8;
     case Type::reset_reason:
