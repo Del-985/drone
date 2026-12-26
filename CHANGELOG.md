@@ -4,6 +4,8 @@ All notable changes to this repository are recorded here. Documentation tracks v
 
 ## [0.8.0-dev] - Offline communications experiments
 
+Added a mock-tested S32G3 root-port session: quiescent root setup, bus numbering, bounded LTSSM training and post-link settling, serialized outbound Type-0 iATU configuration transactions, cleanup and quarantine. Board-specific clocks/SerDes, fault-aware physical MMIO, DMA and modem MHI remain unimplemented.
+
 Selected PCIe as the primary FN990A40 interface, retaining USB as intended fallback. Added read-only direct PCIe discovery, BAR/capability inspection, memory-window allocation planning, provisional S32G3 resources/Type-0 routing, and host/QEMU mock tests. No physical PCIe access, bus mastering, MHI or fallback mode switching yet.
 
 Added bounded USB 2.0 high-speed enumeration, descriptor parsing, EHCI endpoint-zero queue-head/qTD construction and completion decoding, S32G3 USB resource metadata, and host/QEMU mock tests. Physical MMIO, PHY, DMA activation and modem binding remain pending.

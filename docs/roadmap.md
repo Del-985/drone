@@ -11,7 +11,7 @@ This roadmap tracks general-purpose experimental OS development and isolated ver
 | `0.5.0` | Execution architecture | Complete on QEMU `virt` (`466cf2b`, CI #34 — EL1 exception vectors, GICv2 + generic timer tick, cooperative scheduler, ESR/ELR/FAR diagnostics) |
 | `0.6.0` | System interfaces | Complete on QEMU `virt` (`9ced7f6`, CI #47 — bounded IPC message channel, service registry interface) |
 | `0.7.0` | Offline telemetry architecture | Complete on QEMU `virt` (`a086c0b`, CI #59 — 100-field offline dictionary wired into bounded little-endian recorder over 0.6.0 IPC channel) |
-| `0.8.0` | Communications protocol experiments | In progress (offline framing, live kernel diagnostics, and transport-independent FN990A40 commissioning probe; PCIe discovery/resource-planning and USB enumeration/EHCI mock tests; physical host, MHI and packet data pending; LandOS suspended pending authorization) |
+| `0.8.0` | Communications protocol experiments | In progress (offline framing, live kernel diagnostics, and transport-independent FN990A40 commissioning probe; PCIe root-port register transactions/discovery/resource-planning and USB enumeration/EHCI mock tests; physical host, MHI and packet data pending; LandOS suspended pending authorization) |
 | `0.9.0` | System verification | Not started |
 | `1.0.0` | Verified experimental release | Not started |
 

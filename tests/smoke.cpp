@@ -1,6 +1,7 @@
 #include "../drone-os/tests/fn990a40_test.hpp"
 #include "../drone-os/tests/usb_host_test.hpp"
 #include "../drone-os/tests/pcie_test.hpp"
+#include "../drone-os/tests/pcie_root_port_test.hpp"
 #include "../drone-os/tests/live_store_test.hpp"
 #include "../drone-os/tests/offline_frame_test.hpp"
 #include "../drone-os/tests/offline_dictionary_test.hpp"
@@ -39,7 +40,7 @@ constexpr bool array_test() {
 }
 static_assert(array_test());
 int main() {
-    return flightos::tests::pcie_checks::run() && flightos::tests::usb_checks::run() && flightos::tests::fn990_checks::run() && flightos::tests::live_checks::run() && array_test() && flightos::tests::memory_test() &&
+    return flightos::tests::pcie_root_checks::run() && flightos::tests::pcie_checks::run() && flightos::tests::usb_checks::run() && flightos::tests::fn990_checks::run() && flightos::tests::live_checks::run() && array_test() && flightos::tests::memory_test() &&
         flightos::tests::run_scheduler_tests() &&
 flightos::tests::run_system_interfaces_tests() &&
         flightos::tests::run_offline_recorder_tests() &&
