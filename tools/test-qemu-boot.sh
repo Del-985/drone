@@ -24,12 +24,14 @@ fi
 
 tr -d '\r' <"$output" >"$normalized"
 for marker in \
-    'FlightOS 0.5.0-dev' \
+    'FlightOS 0.6.0-dev' \
     'TARGET: qemu-virt-aarch64' \
-    'MEM: OK' \
     'EXC: OK' \
+    'MEM: OK' \
     'TIMER: OK' \
     'SCHED: OK' \
+    'IPC: OK' \
+    'SVC: OK' \
     'BOOT: OK'
 do
     if ! grep -F -x "$marker" "$normalized" >/dev/null; then
