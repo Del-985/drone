@@ -4,6 +4,8 @@ All notable changes to this repository are recorded here. Documentation tracks v
 
 ## [0.8.0-dev] - Offline communications experiments
 
+Added a transport-independent FN990A40 read-only AT commissioning probe with bounded response parsing, model verification, timeout/error handling, typed registration and SIM observations, firmware telemetry adapter, and mock tests.
+
 Added typed kernel diagnostic producers and live QEMU serial heap sampling with monotonic counter timestamps. Hardware-dependent records remain unavailable.
 
 Rebuilt the offline dictionary with typed fields, bounded identifiers, explicit validity, and version-2 wire validation. Expanded schema revision 3 to 52 fields across nine categories, including signed fixed-point temperature, bounded percentages, and typed inspection, update, and fault outcomes. Version-1 frames are rejected. Added freestanding kernel memset and memcpy to support compiler-generated aggregate initialization. Enabled strict-alignment AArch64 code generation after QEMU reported a data alignment fault during telemetry self-tests.

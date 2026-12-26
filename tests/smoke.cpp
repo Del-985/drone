@@ -1,3 +1,4 @@
+#include "../drone-os/tests/fn990a40_test.hpp"
 #include "../drone-os/tests/live_store_test.hpp"
 #include "../drone-os/tests/offline_frame_test.hpp"
 #include "../drone-os/tests/offline_dictionary_test.hpp"
@@ -36,7 +37,7 @@ constexpr bool array_test() {
 }
 static_assert(array_test());
 int main() {
-    return flightos::tests::live_checks::run() && array_test() && flightos::tests::memory_test() &&
+    return flightos::tests::fn990_checks::run() && flightos::tests::live_checks::run() && array_test() && flightos::tests::memory_test() &&
         flightos::tests::run_scheduler_tests() &&
 flightos::tests::run_system_interfaces_tests() &&
         flightos::tests::run_offline_recorder_tests() &&

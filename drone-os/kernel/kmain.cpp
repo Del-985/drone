@@ -1,4 +1,5 @@
 #include "../tests/offline_frame_test.hpp"
+#include "../tests/fn990a40_test.hpp"
 #include "checked_math.hpp"
 #include "version.hpp"
 #include "drivers/pl011_uart.hpp"
@@ -301,6 +302,11 @@ extern "C" void flightos_kernel_main() {
         for (;;) {}
     }
     write_cstr("COMMS: OK\n");
+    if (!flightos::tests::fn990_checks::run()) {
+        write_cstr("MODEM MOCK: FAIL\n");
+        halt();
+    }
+    write_cstr("MODEM MOCK: OK\n");
     const auto boot_time = flightos::live::elapsed_ns(started, read_cntpct_el0(), frequency);
     constexpr char firmware[] = FLIGHTOS_VERSION;
     if (!boot_time.ok() ||
