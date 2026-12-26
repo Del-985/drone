@@ -1,3 +1,4 @@
+#include "../drone-os/tests/offline_frame_test.hpp"
 #include "../drone-os/tests/offline_dictionary_test.hpp"
 #include "../drone-os/tests/telemetry_schema_test.hpp"
 #include "../drone-os/tests/interface_boundary_test.hpp"
@@ -38,5 +39,6 @@ int main() {
         flightos::tests::run_scheduler_tests() &&
 flightos::tests::run_system_interfaces_tests() &&
         flightos::tests::run_offline_recorder_tests() &&
+        flightos::tests::offline_frame_test() &&
         equal({"monitor",7},{"monitor",7}) ? 0 : 1;
 }

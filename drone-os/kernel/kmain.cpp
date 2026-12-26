@@ -1,3 +1,4 @@
+#include "../tests/offline_frame_test.hpp"
 #include "checked_math.hpp"
 #include "version.hpp"
 #include "drivers/pl011_uart.hpp"
@@ -256,7 +257,7 @@ void halt() noexcept {
 
 extern "C" void flightos_kernel_main() {
     using flightos::platform::qemu_virt::write_cstr;
-    write_cstr("FlightOS 0.7.0-dev\n");
+    write_cstr("FlightOS 0.8.0-dev\n");
     write_cstr("TARGET: qemu-virt-aarch64\n");
     flightos_install_vectors();
     write_cstr("EXC: OK\n");
@@ -299,6 +300,11 @@ extern "C" void flightos_kernel_main() {
         halt();
     }
     write_cstr("TLM: OK\n");
+    if (!flightos::tests::offline_frame_test()) {
+        write_cstr("COMMS: FAIL\n");
+        for (;;) {}
+    }
+    write_cstr("COMMS: OK\n");
     write_cstr("BOOT: OK\n");
     halt();
 }

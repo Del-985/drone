@@ -4,10 +4,10 @@ Experimental embedded operating systems research. No flight-ready software, oper
 
 ## Operating Systems
 
-- **FlightOS (`drone-os/`):** Experimental onboard operating system, active version `0.7.0-dev`. Its memory architecture, execution architecture, and executable image are for isolated QEMU `virt` testing; NXP S32G-VNP-RDB3 memory integration and hardware execution are not implemented or verified.
+- **FlightOS (`drone-os/`):** Experimental onboard operating system, active version `0.8.0-dev`. Its memory architecture, execution architecture, and executable image are for isolated QEMU `virt` testing; NXP S32G-VNP-RDB3 memory integration and hardware execution are not implemented or verified.
 - **LandOS (`ground-os/`):** Independent ground monitoring operating system. **Suspended** until communications hardware is selected. Current version: `0.1.0` (do not modify without explicit authorization).
 
-## Current Status (`0.7.0-dev`)
+## Current Status (`0.8.0-dev`)
 
 - **Host-tested & CI-verified (`0.2.0` complete):** Shared foundation, GCC/Clang host smoke tests, freestanding AArch64 compile checks, and reproducibility check were verified at commit `2602ff9` / CI run #15.
 - **Experimental kernel (`0.3.0-dev`):** AArch64 startup, a minimal kernel entry, and PL011 output are built for direct QEMU `virt` ELF boot, verified at commit `97e7361` / CI run #16.
@@ -15,6 +15,7 @@ Experimental embedded operating systems research. No flight-ready software, oper
 - **Execution architecture (`0.5.0-dev` complete on QEMU `virt`):** EL1 exception vectors (`ESR/ELR/FAR` hex diagnostics), GICv2 + generic timer tick, and a deterministic bounded cooperative scheduler are verified at commit `466cf2b` / CI `Build checks` #34.
 - **System interfaces (`0.6.0-dev` complete on QEMU `virt`):** Bounded SPSC IPC message channel and fixed-capacity service registry interface are verified at commit `9ced7f6` / CI `Build checks` #47.
 - **Offline telemetry architecture (`0.7.0-dev` complete on QEMU `virt`):** 100-field offline dictionary wired into bounded little-endian recorder over the `0.6.0` IPC channel is verified at commit `a086c0b` / CI `Build checks` #59. Verified QEMU `virt` boot markers: `FlightOS 0.7.0-dev`, `TARGET: qemu-virt-aarch64`, `EXC: OK`, `MEM: OK`, `TIMER: OK`, `SCHED: OK`, `IPC: OK`, `SVC: OK`, `TLM: OK`, `BOOT: OK`.
+- **Communications experiment (0.8.0-dev):** In-memory framing and sequence checks for offline records. See [protocol notes](docs/offline-frames.md).
 - **Implemented (offline / header-only):** Shared C++20 utilities under `shared/include/` (`0.2.0`), offline diagnostic record contracts, telemetry schema, and 100 value-initialized offline administrative/diagnostic/maintenance counters (offline administrative/diagnostic/maintenance telemetry only — not live flight telemetry).
 - **Not implemented:** MMU/page tables, general-purpose runtime memory management, production device drivers, live telemetry, live communications, or S32G-VNP-RDB3 memory integration and hardware execution.
 
@@ -32,7 +33,7 @@ sh tools/check-emulator.sh         # Verifies qemu-system-aarch64 and generic vi
 Verification levels are kept distinct:
 - **Host tests** validate portable logic on the development/CI host only.
 - **AArch64 checks** compile freestanding probe/header objects and link `flightos-qemu-virt.elf`.
-- **QEMU boot check** runs that ELF directly with QEMU `virt` and checks UART markers (`FlightOS 0.7.0-dev`, `TARGET: qemu-virt-aarch64`, `EXC: OK`, `MEM: OK`, `TIMER: OK`, `SCHED: OK`, `IPC: OK`, `SVC: OK`, `TLM: OK`, `BOOT: OK`). This is not a custom bootloader or an S32G3 hardware test.
+- **QEMU boot check** runs that ELF directly with QEMU `virt` and checks UART markers (`FlightOS 0.8.0-dev`, `TARGET: qemu-virt-aarch64`, `EXC: OK`, `MEM: OK`, `TIMER: OK`, `SCHED: OK`, `IPC: OK`, `SVC: OK`, `TLM: OK`, `COMMS: OK`, `BOOT: OK`). This is not a custom bootloader or an S32G3 hardware test.
 - **Memory map scope:** The region table and arena addresses describe the QEMU `virt` machine only; they are not an NXP S32G-VNP-RDB3 map. MMU/page tables and S32G3 memory integration are not implemented.
 - **NXP S32G-VNP-RDB3 testing** has not been performed; hardware boot support is not implemented or claimed.
 
