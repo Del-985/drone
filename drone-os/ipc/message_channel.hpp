@@ -26,7 +26,8 @@ struct MessageHeader {
 // For the producer available() is conservative; for the consumer count() is
 // conservative. Third-context observations are bounded approximate metrics,
 // never admission or synchronization decisions. A full ring rejects without
-// consuming a sequence; a permanently abandoned record is reported explicitly.
+// consuming a sequence; each full-ring refusal increments rejected().
+// A permanently abandoned record is reported explicitly.
 template <foundation::usize MaxPayload, foundation::usize Capacity>
 class MessageChannel {
     static_assert(MaxPayload > 0 && MaxPayload <= UINT32_MAX, "MessageChannel payload outside wire length range");
@@ -56,8 +57,10 @@ public:
         }
         const foundation::usize tail = __atomic_load_n(&tail_, __ATOMIC_RELAXED);
         const foundation::usize head = __atomic_load_n(&head_, __ATOMIC_ACQUIRE);
-        if (distance(head, tail) >= Capacity)
+        if (distance(head, tail) >= Capacity) {
+            increment_saturating(rejected_);
             return {foundation::Status::insufficient_space, 0};
+        }
         Slot& slot = slots_[tail % Capacity];
         const foundation::u32 seq = next_seq_++;
         slot.header.sender = sender;
@@ -99,8 +102,7 @@ public:
     // be retried. Sequence numbering is modulo 2^32; the counter saturates.
     foundation::u32 report_drop() noexcept {
         const foundation::u32 seq = next_seq_++;
-        const auto drops = __atomic_load_n(&dropped_, __ATOMIC_RELAXED);
-        if (drops != UINT64_MAX) __atomic_store_n(&dropped_, drops + 1U, __ATOMIC_RELAXED);
+        increment_saturating(dropped_);
         return seq;
     }
 
@@ -108,6 +110,7 @@ public:
         head_ = 0;
         tail_ = 0;
         dropped_ = 0;
+        rejected_ = 0;
         next_seq_ = 1;
     }
 
@@ -125,7 +128,20 @@ public:
         return __atomic_load_n(&dropped_, __ATOMIC_RELAXED);
     }
 
+    // Counts full-ring send attempts, not distinct records. Invalid arguments
+    // and receive failures do not count. Like dropped(), this saturates.
+    foundation::u64 rejected() const noexcept {
+        return __atomic_load_n(&rejected_, __ATOMIC_RELAXED);
+    }
+
 private:
+    // Only the producer writes either counter; observers may read atomically.
+    static void increment_saturating(foundation::u64& counter) noexcept {
+        const auto value = __atomic_load_n(&counter, __ATOMIC_RELAXED);
+        if (value != UINT64_MAX)
+            __atomic_store_n(&counter, value + 1U, __ATOMIC_RELAXED);
+    }
+
     static constexpr foundation::usize wrap = 2U * Capacity;
 
     static constexpr foundation::usize distance(
@@ -137,6 +153,7 @@ private:
     foundation::usize head_ = 0;
     foundation::usize tail_ = 0;
     foundation::u64 dropped_ = 0;
+    foundation::u64 rejected_ = 0;
     foundation::u32 next_seq_ = 1;
 };
 

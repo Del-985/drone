@@ -18,7 +18,16 @@ certification. LandOS is not changed. The audit archive was not committed.
 | 0010 | Correct development versions, historical ESR, Telit Rev 12 LTE current example, pin multiplexing and DPR availability, and stale offline schema description. |
 
 Contracts: only the producer calls send/report_drop, only the consumer receives.
-A rejected send is retryable; the producer reports a final discard exactly once.
+A full-ring rejection is retryable; rejected() counts each such send attempt,
+without consuming a sequence or counting it as a drop. Invalid arguments and
+receive failures do not increment it. Both counters saturate and reset only
+when all callers are quiescent. The producer reports a final discard exactly once.
+No operational producer is currently wired to report_drop(); future producers
+must report permanently discarded validated records explicitly. The follow-up
+stress test exercises both polling and actual retries (200,000 messages per
+mode), checks exact refusal totals and contiguous delivery, and samples from
+a third context. CI also runs a negative control from an isolated git archive
+with only the IRQ x18 save/restore removed, requiring IRQ REG: FAIL from QEMU.
 Occupancy metrics are conservative for the owning side, approximate and bounded
 for unrelated observers, not synchronization. Reset requires all callers to be
 quiescent. CPU atomics and memory attributes still require physical validation.

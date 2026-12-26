@@ -120,6 +120,7 @@ public:
     foundation::usize available() const noexcept { return channel_.available(); }
     constexpr foundation::usize capacity() const noexcept { return channel_.capacity(); }
     foundation::u64 dropped() const noexcept { return channel_.dropped(); }
+    foundation::u64 rejected() const noexcept { return channel_.rejected(); }
 
 private:
     ipc::MessageChannel<frame_bytes, Capacity> channel_{};

@@ -51,4 +51,6 @@ jobs:
               OPT=$opt QEMU_MACHINE=$machine sh tools/test-qemu-boot.sh
             done
           done
+      - name: Verify x18 boot regression detects missing preservation
+        run: sh tools/test-x18-negative.sh
       - run: sh tools/check-emulator.sh
