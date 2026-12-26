@@ -4,7 +4,7 @@ All notable changes to this repository are recorded here. Documentation tracks v
 
 ## [0.8.0-dev] - Offline communications experiments
 
-Cleared the offline dictionary for redesign. Recorder and frame tests use isolated fixtures.
+Rebuilt the offline dictionary with ten typed fields, bounded identifiers, explicit validity, and version-2 wire validation. Version-1 frames are rejected.
 
 Added fixed-size offline record frames, CRC validation, per-stream sequence checks and host and QEMU self-tests. No modem or live transport.
 

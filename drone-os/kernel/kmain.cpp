@@ -35,12 +35,20 @@ flightos::services::ServiceRegistry<2> self_test_registry;
 foundation::u64 self_test_service_acc = 0;
 flightos::diagnostics::OfflineRecorder<4> self_test_recorder;
 
+flightos::offline::State offline_state{};
+
 bool telemetry_self_test() noexcept {
+    using namespace flightos::offline;
     self_test_recorder.reset();
-    const auto result = self_test_recorder.record(
-        1U, 1U, 0, 42ULL, flightos::telemetry::Validity::valid);
-    return result.status == foundation::Status::invalid_argument &&
-           self_test_recorder.count() == 0U;
+    if (offline_state.self_test_passed.validity != Validity::unavailable) return false;
+    const auto result = self_test_recorder.record(1, 103, 42, pack(true), Validity::valid);
+    flightos::ipc::MessageHeader header{};
+    flightos::diagnostics::OfflineRecord record{};
+    return result.ok() &&
+        self_test_recorder.pop(header, record) == foundation::Status::ok &&
+        record.field_id == 103 && record.value.type == Type::boolean &&
+        record.value.length == 1 && record.value.bytes[0] == 1 &&
+        self_test_recorder.count() == 0;
 }
 
 foundation::Status test_svc_cb(void* ctx, foundation::u32 op, foundation::u64 arg) noexcept {

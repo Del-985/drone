@@ -7,7 +7,7 @@ using foundation::u32;
 using foundation::usize;
 using diagnostics::OfflineRecord;
 
-// V1: magic, version, payload length, LE32 sequence, record, LE32 CRC.
+// V2: magic, version, payload length, LE32 sequence, record, LE32 CRC.
 inline constexpr usize prefix = 8;
 inline constexpr usize checked = prefix + diagnostics::frame_bytes;
 inline constexpr usize size = checked + 4;
@@ -28,9 +28,7 @@ template<auto Lookup = diagnostics::lookup_field>
 constexpr bool valid(const OfflineRecord& record) noexcept {
     const auto field = Lookup(record.field_id);
     return field.ok() && field.value.category == record.category &&
-        (record.validity == telemetry::Validity::valid ||
-         record.validity == telemetry::Validity::invalid ||
-         record.validity == telemetry::Validity::unavailable);
+        offline::valid_value(field.value, record.value, record.validity);
 }
 
 template<auto Lookup = diagnostics::lookup_field>
@@ -39,7 +37,7 @@ constexpr bool encode(const OfflineRecord& record, u32 seq, Frame& out) noexcept
     auto* b = out.bytes;
     b[0] = 'F';
     b[1] = 'O';
-    b[2] = 1;
+    b[2] = 2;
     b[3] = diagnostics::frame_bytes;
     for (usize i = 0; i < 4; ++i) b[4+i] = static_cast<u8>(seq >> (8*i));
     diagnostics::encode_record(record, b + prefix);
@@ -57,7 +55,7 @@ class Receiver {
 public:
     constexpr Delivery receive(const u8* b, usize n, OfflineRecord& out) noexcept {
         if (!b || n != size || b[0] != 'F' || b[1] != 'O' ||
-            b[2] != 1 || b[3] != diagnostics::frame_bytes) return Delivery::malformed;
+            b[2] != 2 || b[3] != diagnostics::frame_bytes) return Delivery::malformed;
         const auto crc = checksum(b, checked);
         for (usize i = 0; i < 4; ++i)
             if (b[checked+i] != static_cast<u8>(crc >> (8*i))) return Delivery::malformed;

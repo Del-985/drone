@@ -6,22 +6,20 @@ namespace flightos::tests {
 inline bool offline_frame_test() noexcept {
     using namespace comms;
     constexpr u8 vector[]{'1','2','3','4','5','6','7','8','9'};
-    static_assert(checksum(vector, 9) == 0xcbf43926U && size == 32);
+    static_assert(checksum(vector, 9) == 0xcbf43926U && size == 58);
     Frame f{};
-    Receiver<fixture_lookup> rx{};
-    OfflineRecord in{123, 42, 1, offline::Category::diagnostics, telemetry::Validity::valid};
+    Receiver<> rx{};
+    OfflineRecord in{123, offline::pack(foundation::u64{42}), 100, offline::Category::diagnostics, telemetry::Validity::valid};
     OfflineRecord out{};
-    if (encode(in, 1, f) || !encode<fixture_lookup>(in, 1, f) ||
-        Receiver<>{}.receive(f.bytes, size, out) != Delivery::malformed) return false;
     auto send = [&](u32 seq, Delivery expected) {
-        return encode<fixture_lookup>(in, seq, f) && rx.receive(f.bytes, size, out) == expected;
+        return encode(in, seq, f) && rx.receive(f.bytes, size, out) == expected;
     };
-    if (!send(0xffffffffU, Delivery::accepted) || out.value != 42 ||
-        out.timestamp != 123 || out.field_id != 1 || out.validity != in.validity ||
+    if (!send(0xffffffffU, Delivery::accepted) || out.value.bytes[0] != 42 ||
+        out.timestamp != 123 || out.field_id != 100 || out.validity != in.validity ||
         out.category != in.category || !send(0, Delivery::accepted)) return false;
-    in.value = 99;
+    in.value = offline::pack(foundation::u64{99});
     if (!send(0, Delivery::duplicate) || !send(0xffffffffU, Delivery::stale) ||
-        !send(0x80000000U, Delivery::stale) || !encode<fixture_lookup>(in, 1, f)) return false;
+        !send(0x80000000U, Delivery::stale) || !encode(in, 1, f)) return false;
     if (rx.receive(nullptr, size, out) != Delivery::malformed ||
         rx.receive(f.bytes, size+1, out) != Delivery::malformed) return false;
     for (usize n = 0; n < size; ++n) {
@@ -36,13 +34,46 @@ inline bool offline_frame_test() noexcept {
     f.bytes[prefix] = 0;
     const auto crc = checksum(f.bytes, checked);
     for (usize i = 0; i < 4; ++i) f.bytes[checked+i] = static_cast<u8>(crc >> (8*i));
-    if (rx.receive(f.bytes, size, out) != Delivery::malformed || out.value != 42 ||
-        !send(1, Delivery::accepted) || out.value != 99 ||
+    if (rx.receive(f.bytes, size, out) != Delivery::malformed || out.value.bytes[0] != 42 ||
+        !send(1, Delivery::accepted) || out.value.bytes[0] != 99 ||
         !send(3, Delivery::gap) || !send(2, Delivery::stale)) return false;
     in.category = offline::Category::maintenance;
-    if (encode<fixture_lookup>(in, 4, f)) return false;
+    if (encode(in, 4, f)) return false;
     in.category = offline::Category::diagnostics;
     in.validity = static_cast<telemetry::Validity>(255);
-    return !encode<fixture_lookup>(in, 4, f);
+    if (encode(in, 4, f)) return false;
+    in.validity = telemetry::Validity::valid;
+    in.value = offline::pack(true);
+    if (encode(in, 4, f)) return false;
+    in.field_id = 103;
+    if (!encode(in, 4, f) || rx.receive(f.bytes, size, out) != Delivery::accepted ||
+        out.value.type != offline::Type::boolean || out.value.bytes[0] != 1) return false;
+    // Exercise all remaining supported types, including missing values.
+    const auto text = offline::Identifier::from({"board-A",7});
+    const OfflineRecord cases[] = {
+        {123, offline::pack(foundation::u16{65535}), 111, offline::Category::software, telemetry::Validity::valid},
+        {123, offline::pack(foundation::u32{0x12345678}), 102, offline::Category::diagnostics, telemetry::Validity::valid},
+        {123, offline::pack(offline::ResetReason::watchdog), 104, offline::Category::diagnostics, telemetry::Validity::valid},
+        {123, offline::pack(text.value), 120, offline::Category::inventory, telemetry::Validity::valid},
+        {123, offline::missing(offline::Type::boolean), 130, offline::Category::maintenance, telemetry::Validity::unavailable}
+    };
+    u32 seq = 5;
+    for (const auto& sample : cases) {
+        if (!encode(sample, seq++, f) || rx.receive(f.bytes, size, out) != Delivery::accepted ||
+            out.timestamp != sample.timestamp || out.field_id != sample.field_id ||
+            out.validity != sample.validity || out.value.type != sample.value.type ||
+            out.value.length != sample.value.length) return false;
+        for (usize i=0; i<offline::value_capacity; ++i)
+            if (out.value.bytes[i] != sample.value.bytes[i]) return false;
+    }
+    // A structurally valid CRC cannot legitimize an invalid boolean.
+    if (!encode(in, seq, f)) return false;
+    f.bytes[prefix+14] = 2;
+    const auto bad_crc = checksum(f.bytes, checked);
+    for (usize i=0; i<4; ++i) f.bytes[checked+i] = static_cast<u8>(bad_crc >> (8*i));
+    if (rx.receive(f.bytes, size, out) != Delivery::malformed) return false;
+    // Version-1 frames are rejected even if presented at the new size.
+    f.bytes[2] = 1;
+    return rx.receive(f.bytes, size, out) == Delivery::malformed;
 }
 }

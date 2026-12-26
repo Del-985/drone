@@ -8,19 +8,19 @@
 
 namespace flightos::diagnostics {
 
-inline constexpr foundation::u32 offline_record_tag = 0x544C4D31U;
-inline constexpr foundation::usize frame_bytes = 20U;
+inline constexpr foundation::u32 offline_record_tag = 0x544C4D32U;
+inline constexpr foundation::usize frame_bytes = 14U + offline::value_capacity;
 
 struct OfflineRecord {
     foundation::u64 timestamp = 0;
-    foundation::u64 value = 0;
+    offline::Value value{};
     foundation::u16 field_id = 0;
     offline::Category category = offline::Category::diagnostics;
     telemetry::Validity validity = telemetry::Validity::unavailable;
 };
 
-constexpr foundation::Result<offline::Definition> lookup_field(foundation::u16) noexcept {
-    return {foundation::Status::invalid_argument, {}};
+constexpr foundation::Result<offline::Definition> lookup_field(foundation::u16 id) noexcept {
+    return offline::describe(id);
 }
 
 constexpr void write_le16(foundation::u8* dst, foundation::u16 v) noexcept {
@@ -52,8 +52,10 @@ constexpr void encode_record(const OfflineRecord& rec, foundation::u8 out[frame_
     write_le16(out, rec.field_id);
     out[2] = static_cast<foundation::u8>(rec.category);
     out[3] = static_cast<foundation::u8>(rec.validity);
-    write_le64(out + 4U, rec.timestamp);
-    write_le64(out + 12U, rec.value);
+    out[4] = static_cast<foundation::u8>(rec.value.type);
+    out[5] = rec.value.length;
+    write_le64(out + 6U, rec.timestamp);
+    for (foundation::usize i=0; i<offline::value_capacity; ++i) out[14+i] = rec.value.bytes[i];
 }
 
 constexpr OfflineRecord decode_record(const foundation::u8 in[frame_bytes]) noexcept {
@@ -61,8 +63,10 @@ constexpr OfflineRecord decode_record(const foundation::u8 in[frame_bytes]) noex
     rec.field_id = read_le16(in);
     rec.category = static_cast<offline::Category>(in[2]);
     rec.validity = static_cast<telemetry::Validity>(in[3]);
-    rec.timestamp = read_le64(in + 4U);
-    rec.value = read_le64(in + 12U);
+    rec.value.type = static_cast<offline::Type>(in[4]);
+    rec.value.length = in[5];
+    rec.timestamp = read_le64(in + 6U);
+    for (foundation::usize i=0; i<offline::value_capacity; ++i) rec.value.bytes[i] = in[14+i];
     return rec;
 }
 
@@ -78,10 +82,10 @@ public:
         foundation::u32 sender,
         foundation::u16 field_id,
         foundation::u64 timestamp,
-        foundation::u64 value,
+        const offline::Value& value,
         telemetry::Validity validity) noexcept {
         const auto def = Lookup(field_id);
-        if (!def.ok()) {
+        if (!def.ok() || !offline::valid_value(def.value, value, validity)) {
             return {foundation::Status::invalid_argument, 0};
         }
         OfflineRecord rec{};

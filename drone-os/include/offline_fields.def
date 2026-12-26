@@ -1,0 +1,12 @@
+// Stable IDs for the rebuilt offline schema. IDs are independent of member order.
+// ID, name, type, category, unit
+FLIGHTOS_OFFLINE_FIELD(100, boot_count, u64, diagnostics, count)
+FLIGHTOS_OFFLINE_FIELD(101, diagnostic_warning_count, u32, diagnostics, count)
+FLIGHTOS_OFFLINE_FIELD(102, diagnostic_error_count, u32, diagnostics, count)
+FLIGHTOS_OFFLINE_FIELD(103, self_test_passed, bool, diagnostics, none)
+FLIGHTOS_OFFLINE_FIELD(104, reset_reason, ResetReason, diagnostics, none)
+FLIGHTOS_OFFLINE_FIELD(110, firmware_version, Identifier, software, none)
+FLIGHTOS_OFFLINE_FIELD(111, schema_revision, u16, software, none)
+FLIGHTOS_OFFLINE_FIELD(120, hardware_revision, Identifier, inventory, none)
+FLIGHTOS_OFFLINE_FIELD(121, airframe_serial_number, Identifier, inventory, none)
+FLIGHTOS_OFFLINE_FIELD(130, maintenance_required, bool, maintenance, none)

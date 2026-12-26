@@ -1,52 +1,35 @@
 #pragma once
 #include "offline_dictionary_test.hpp"
 
-#include "../diagnostics/offline_recorder.hpp"
-
 namespace flightos::tests {
-
 inline bool run_offline_recorder_tests() noexcept {
-    using flightos::diagnostics::OfflineRecord;
-    using flightos::diagnostics::OfflineRecorder;
-    using flightos::ipc::MessageHeader;
-    using flightos::telemetry::Validity;
+    using namespace offline;
+    using diagnostics::OfflineRecord;
+    using diagnostics::OfflineRecorder;
+    using ipc::MessageHeader;
     using foundation::Status;
-
-    OfflineRecorder<2, fixture_lookup> rec{};
+    OfflineRecorder<2> rec{};
     MessageHeader hdr{};
     OfflineRecord out{};
-    if (rec.pop(hdr, out) != Status::out_of_range) {
-        return false;
-    }
-    if (rec.record(1U, 9999U, 100ULL, 1ULL, Validity::valid).status != Status::invalid_argument) {
-        return false;
-    }
-
-    const auto s1 = rec.record(1U, 1U, 1000ULL, 42ULL, Validity::valid);
-    const auto s2 = rec.record(2U, 1000U, 2000ULL, 7ULL, Validity::unavailable);
-    if (!s1.ok() || !s2.ok() || s2.value != s1.value + 1U || rec.count() != 2U) {
-        return false;
-    }
-    if (rec.record(3U, 1U, 3000ULL, 99ULL, Validity::valid).status != Status::insufficient_space ||
-        rec.dropped() != 1U) {
-        return false;
-    }
-
-    if (rec.pop(hdr, out) != Status::ok ||
-        hdr.sender != 1U || hdr.sequence != s1.value ||
-        out.field_id != 1U || out.timestamp != 1000ULL || out.value != 42ULL ||
-        out.validity != Validity::valid) {
-        return false;
-    }
-    if (rec.pop(hdr, out) != Status::ok ||
-        hdr.sender != 2U || hdr.sequence != s2.value ||
-        out.field_id != 1000U || out.timestamp != 2000ULL || out.value != 7ULL ||
-        out.category != flightos::offline::Category::software ||
-        out.validity != Validity::unavailable) {
-        return false;
-    }
+    if (rec.pop(hdr, out) != Status::out_of_range) return false;
+    if (rec.record(1, 9999, 100, pack(u64{1}), Validity::valid).status != Status::invalid_argument ||
+        rec.record(1, 103, 100, pack(u64{1}), Validity::valid).status != Status::invalid_argument ||
+        rec.count() != 0) return false;
+    const auto identifier = Identifier::from({"0.8.0-dev",9});
+    const auto s1 = rec.record(1, 103, 1000, pack(false), Validity::valid);
+    const auto s2 = rec.record(2, 110, 2000, pack(identifier.value), Validity::valid);
+    if (!identifier.ok() || !s1.ok() || !s2.ok() || s2.value != s1.value+1 || rec.count() != 2) return false;
+    if (rec.record(3, 100, 3000, pack(u64{99}), Validity::valid).status != Status::insufficient_space ||
+        rec.dropped() != 1) return false;
+    if (rec.pop(hdr, out) != Status::ok || hdr.sender != 1 || hdr.sequence != s1.value ||
+        out.field_id != 103 || out.timestamp != 1000 || out.value.type != Type::boolean ||
+        out.value.length != 1 || out.value.bytes[0] != 0 || out.validity != Validity::valid) return false;
+    if (rec.pop(hdr, out) != Status::ok || hdr.sender != 2 || hdr.sequence != s2.value ||
+        out.field_id != 110 || out.timestamp != 2000 || out.value.type != Type::identifier ||
+        out.value.length != identifier.value.length || out.category != offline::Category::software) return false;
+    for (usize i=0; i<out.value.length; ++i)
+        if (out.value.bytes[i] != static_cast<u8>(identifier.value.bytes[i])) return false;
     rec.reset();
-    return rec.count() == 0U && rec.dropped() == 0U && rec.available() == 2U;
+    return rec.count() == 0 && rec.dropped() == 0 && rec.available() == 2;
 }
-
 }
