@@ -8,6 +8,7 @@
 #include "scheduler/cooperative_scheduler.hpp"
 #include "ipc/message_channel.hpp"
 #include "services/service_registry.hpp"
+#include "diagnostics/offline_recorder.hpp"
 
 static_assert(foundation::major == 0 && foundation::minor == 2);
 static_assert(foundation::checked_add(1, 2).ok());
@@ -31,6 +32,35 @@ namespace {
 flightos::ipc::MessageChannel<16, 2> self_test_channel;
 flightos::services::ServiceRegistry<2> self_test_registry;
 foundation::u64 self_test_service_acc = 0;
+flightos::diagnostics::OfflineRecorder<4> self_test_recorder;
+flightos::offline::State self_test_offline_state;
+
+bool telemetry_self_test() noexcept {
+    if (!flightos::offline::unique() || flightos::offline::count != 100U) {
+        return false;
+    }
+    if (!flightos::offline::initialized(self_test_offline_state)) {
+        return false;
+    }
+    self_test_recorder.reset();
+    const foundation::u64 ticks = flightos::platform::qemu_virt::timer_ticks();
+    const auto seq = self_test_recorder.record(
+        1U, 1U, ticks, 42ULL, flightos::telemetry::Validity::valid);
+    if (!seq.ok() || self_test_recorder.count() != 1U) {
+        return false;
+    }
+    flightos::ipc::MessageHeader hdr{};
+    flightos::diagnostics::OfflineRecord rec{};
+    if (self_test_recorder.pop(hdr, rec) != foundation::Status::ok) {
+        return false;
+    }
+    return hdr.sequence == seq.value &&
+           rec.field_id == 1U &&
+           rec.timestamp == ticks &&
+           rec.value == 42ULL &&
+           rec.validity == flightos::telemetry::Validity::valid &&
+           self_test_recorder.count() == 0U;
+}
 
 foundation::Status test_svc_cb(void* ctx, foundation::u32 op, foundation::u64 arg) noexcept {
     foundation::u64* acc = static_cast<foundation::u64*>(ctx);
@@ -226,7 +256,7 @@ void halt() noexcept {
 
 extern "C" void flightos_kernel_main() {
     using flightos::platform::qemu_virt::write_cstr;
-    write_cstr("FlightOS 0.6.0-dev\n");
+    write_cstr("FlightOS 0.7.0-dev\n");
     write_cstr("TARGET: qemu-virt-aarch64\n");
     flightos_install_vectors();
     write_cstr("EXC: OK\n");
@@ -264,6 +294,11 @@ extern "C" void flightos_kernel_main() {
         halt();
     }
     write_cstr("SVC: OK\n");
+    if (!telemetry_self_test()) {
+        write_cstr("TLM: FAIL\n");
+        halt();
+    }
+    write_cstr("TLM: OK\n");
     write_cstr("BOOT: OK\n");
     halt();
 }
