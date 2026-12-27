@@ -111,11 +111,13 @@ class Probe {
     u64 timeout_ms_{};
     char line_[line_capacity]{};
     usize used_{};
+    bool idle_partial_{};
 
     constexpr void fail(Failure reason) noexcept {
         phase_ = Phase::failed;
         failure_ = reason;
         used_ = 0;
+        idle_partial_ = false;
     }
     constexpr bool advance_clock(u64 now) noexcept {
         if (now < last_time_) { fail(Failure::clock); return false; }
@@ -259,7 +261,9 @@ public:
         malformed_ = false;
         identity_ = {};
         numeric_ = 0;
-        used_ = 0;
+        // A line already in progress began while no command was outstanding.
+        // Consume it through its delimiter, but never attribute it to the new command.
+        idle_partial_ = used_ != 0;
         sent_at_ = now_ms;
         phase_ = Phase::awaiting;
         return {Status::ok, command_line(command_)};
@@ -271,14 +275,17 @@ public:
 
     // Arbitrarily fragmented CR/LF-delimited verbose AT responses.
     constexpr void receive(TextView chunk, u64 now_ms) noexcept {
-        if (phase_ != Phase::awaiting) return;
+        // Also accept bytes between commands, so that lines stay whole.
+        // process_line() ignores anything completed while nothing is outstanding.
+        if (phase_ != Phase::ready && phase_ != Phase::awaiting) return;
         if (!advance_clock(now_ms)) return;
         if (!chunk.valid()) { fail(Failure::malformed); return; }
-        for (usize i=0; i<chunk.size && phase_ == Phase::awaiting; ++i) {
+        for (usize i=0; i<chunk.size && (phase_ == Phase::ready || phase_ == Phase::awaiting); ++i) {
             const char c = chunk.data[i];
             if (c == '\r' || c == '\n') {
-                process_line({line_, used_});
+                if (!idle_partial_) process_line({line_, used_});
                 used_ = 0;
+                idle_partial_ = false;
             } else {
                 if ((c < 32 && c != '\t') || c > 126 || used_ == line_capacity) {
                     fail(Failure::malformed);

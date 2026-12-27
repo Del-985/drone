@@ -69,6 +69,50 @@ inline bool run() noexcept {
         p.report().sim.value != SimState::pin_required || p.report().eps.validity != Validity::invalid ||
         p.report().fivegs.validity != Validity::invalid) return false;
 
+    // An unsolicited line split around a command boundary must stay one line,
+    // whether its second half arrives before or after the next command.
+    constexpr bool arrival_orders[] = {true, false};
+    for (const bool before : arrival_orders) {
+        p.detach();
+        if (p.attach(0) != Status::ok || !p.take_command(1).ok()) return false;
+        p.receive(literal("OK\r\n+CER"),2);
+        if (before) p.receive(literal("EG: 1\r\n"),2);
+        if (!p.take_command(3).ok()) return false;
+        if (!before) p.receive(literal("EG: 1\r\n"),4);
+        p.receive(literal("FN990A40\r\nOK\r\n"),4);
+        if (p.phase() != Phase::ready || p.report().model.validity != Validity::valid) return false;
+    }
+
+    // A line beginning between commands must never satisfy the next command,
+    // even if its completed contents look like a terminal result or identity.
+    constexpr TextView idle_lines[] = {literal("+CEREG: 1"), literal("OK"),
+                                      literal("ERROR"), literal("IDLE NOTICE")};
+    for (const auto idle : idle_lines) {
+        for (usize split=1; split<=idle.size; ++split) {
+            for (const bool before : arrival_orders) {
+                p.detach();
+                if (p.attach(0) != Status::ok || !p.take_command(1).ok()) return false;
+                p.receive(literal("OK\r\n"),2);
+                p.receive({idle.data, split},2);
+                if (before) {
+                    p.receive({idle.data+split, idle.size-split},2);
+                    p.receive(literal("\r\n"),2);
+                }
+                const auto req = p.take_command(3);
+                if (!req.ok() || !foundation::equal(req.value,literal("AT+CGMM\r"))) return false;
+                if (!before) {
+                    p.receive({idle.data+split, idle.size-split},4);
+                    p.receive(literal("\r\n"),4);
+                }
+                if (p.phase() != Phase::awaiting || p.report().model.validity != Validity::unavailable)
+                    return false;
+                p.receive(literal("FN990A40\r\nOK\r\n"),4);
+                if (p.phase() != Phase::ready || p.report().model.validity != Validity::valid)
+                    return false;
+            }
+        }
+    }
+
     p.detach();
     if (p.attach(10) != Status::ok || !p.take_command(11).ok()) return false;
     p.poll(10);

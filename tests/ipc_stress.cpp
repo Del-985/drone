@@ -60,6 +60,8 @@ static bool stress(bool retry) {
                 rejected < previous || channel.dropped() != 0) ok = false;
             previous = rejected;
             if (expired()) return;
+            // Let the producer and consumer run when cores are scarce.
+            std::this_thread::yield();
         }
     });
     while (!ready.load() && ok.load() && !expired()) std::this_thread::yield();
