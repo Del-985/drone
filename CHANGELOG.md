@@ -2,6 +2,12 @@
 
 All notable changes to this repository are recorded here. Documentation tracks verified implementation state only.
 
+## [Unreleased] - Shared protocol foundation
+
+- Move the offline wire protocol and typed dictionary to shared/include/protocol while retaining FlightOS compatibility headers and recorder/IPC ownership.
+- Pin serialized enum values and 260 pre-migration reference frames, including every field and validity state. Check that shared headers compile without either OS.
+- No wire format, schema revision, version-skew behavior or LandOS changes.
+
 ## [0.8.0] - Experimental software milestone
 
 - Fresh offline receive sessions flag a gap before their first accepted record; late joining is explicit.

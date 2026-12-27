@@ -73,10 +73,16 @@ static bool same(const diagnostics::OfflineRecord& a, const diagnostics::Offline
 
 static bool unhex(const char* text, u8* out, usize n) {
     if (std::strlen(text) != 2 * n) return false;
+    const auto digit = [](char c) {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+        if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+        return -1;
+    };
     for (usize i = 0; i < n; ++i) {
-        unsigned byte = 0;
-        if (std::sscanf(text + 2 * i, "%2x", &byte) != 1) return false;
-        out[i] = static_cast<u8>(byte);
+        const int hi = digit(text[2*i]), lo = digit(text[2*i+1]);
+        if (hi < 0 || lo < 0) return false;
+        out[i] = static_cast<u8>(hi * 16 + lo);
     }
     return true;
 }
@@ -90,13 +96,19 @@ static void reference_frames(const char* path) {
     unsigned long long timestamp;
     char value[65], frame[2 * comms::size + 1];
     unsigned lines = 0;
-    bool covered[1 << 16]{};
+    unsigned covered[1U << 16][3]{};
     while (std::fscanf(file, "%u %u %u %u %llu %u %64s %116s", &id, &type, &validity, &seq,
                        &timestamp, &length, value, frame) == 8) {
         ++lines;
+        if (id > UINT16_MAX || type < 1 || type > 10 || validity > 2 ||
+            length > offline::value_capacity || seq != lines) {
+            CHECK(false);
+            continue;
+        }
         diagnostics::OfflineRecord expected{}, decoded{};
         const auto def = offline::describe(static_cast<u16>(id));
         CHECK(def.ok());
+        if (!def.ok()) continue;
         expected.field_id = static_cast<u16>(id);
         expected.category = def.value.category;
         expected.validity = static_cast<V>(validity);
@@ -112,12 +124,15 @@ static void reference_frames(const char* path) {
         comms::Frame encoded{};
         CHECK(comms::encode(expected, seq, encoded));
         CHECK(std::memcmp(encoded.bytes, wire, comms::size) == 0);
-        covered[id] = true;
+        ++covered[id][validity];
     }
     CHECK(std::feof(file));
     std::fclose(file);
     CHECK(lines == 260);
-    for (const auto& def : offline::dictionary) CHECK(covered[static_cast<u16>(def.id)]);
+    for (const auto& def : offline::dictionary) {
+        const auto& counts = covered[static_cast<u16>(def.id)];
+        CHECK(counts[0] == 1 && counts[1] == 3 && counts[2] == 1);
+    }
 }
 
 static const offline::Definition* first(Type type, Unit unit) {

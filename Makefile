@@ -35,6 +35,8 @@ test-sanitize:
 	./build/smoke-asan
 	$(HOST_CXX) $(FLAGS) -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Ishared/include tests/protocol/protocol_test.cpp -o build/protocol-asan
 	./build/protocol-asan tests/protocol/reference-frames-v2.txt
+	$(HOST_CXX) $(FLAGS) -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Ishared/include -Idrone-os tests/protocol_loss_test.cpp -o build/protocol-loss-asan
+	./build/protocol-loss-asan
 	$(HOST_CXX) $(FLAGS) -O1 -g -fsanitize=thread -pthread -Ishared/include -Idrone-os tests/ipc_stress.cpp -o build/ipc-stress
 	./build/ipc-stress
 arm-check: drone-os ground-os drone-os-kernel
