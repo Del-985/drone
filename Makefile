@@ -29,6 +29,8 @@ test:
 	./build/protocol-test tests/protocol/reference-frames-v2.txt
 	$(HOST_CXX) $(FLAGS) -Ishared/include -Idrone-os tests/protocol_loss_test.cpp -o build/protocol-loss-test
 	./build/protocol-loss-test
+	$(HOST_CXX) $(FLAGS) -Ishared/include tests/landos_archive_test.cpp -o build/landos-archive-test
+	./build/landos-archive-test tests/protocol/reference-frames-v2.txt
 test-sanitize:
 	mkdir -p build
 	$(HOST_CXX) $(FLAGS) -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Ishared/include tests/smoke.cpp -o build/smoke-asan
@@ -37,6 +39,8 @@ test-sanitize:
 	./build/protocol-asan tests/protocol/reference-frames-v2.txt
 	$(HOST_CXX) $(FLAGS) -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Ishared/include -Idrone-os tests/protocol_loss_test.cpp -o build/protocol-loss-asan
 	./build/protocol-loss-asan
+	$(HOST_CXX) $(FLAGS) -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Ishared/include tests/landos_archive_test.cpp -o build/landos-archive-asan
+	./build/landos-archive-asan tests/protocol/reference-frames-v2.txt
 	$(HOST_CXX) $(FLAGS) -O1 -g -fsanitize=thread -pthread -Ishared/include -Idrone-os tests/ipc_stress.cpp -o build/ipc-stress
 	./build/ipc-stress
 arm-check: drone-os ground-os drone-os-kernel

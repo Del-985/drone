@@ -4,6 +4,8 @@ All notable changes to this repository are recorded here. Documentation tracks v
 
 ## [Unreleased] - Shared protocol foundation
 
+- Add shared validated typed decoding and a bounded LandOS offline latest-record store generated from the same field list and state as FlightOS. Preserve per-field timestamps, validity, and receipt state. Test all 260 pinned frames and producer-to-store ingestion.
+
 - Add opt-in additive offline schema compatibility with distinct skipped-field and skipped-field-with-gap outcomes, preserving strict default validation and the v2 wire format.
 
 - Move the offline wire protocol and typed dictionary to shared/include/protocol while retaining FlightOS compatibility headers and recorder/IPC ownership.

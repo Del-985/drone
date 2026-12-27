@@ -217,4 +217,27 @@ constexpr bool valid_value(const Definition& def, const Value& v, Validity valid
     }
     return false;
 }
+
+// Decode a present value only after type, representation and field-specific
+// constraints have been validated. Missing records are handled by callers.
+template<class T>
+constexpr foundation::Result<T> unpack(const Definition& def, const Value& v) noexcept {
+    constexpr auto type = TypeOf<T>::value;
+    if (def.type != type || !valid_value(def, v, Validity::valid))
+        return {foundation::Status::invalid_argument, {}};
+    T result{};
+    if constexpr (type == Type::identifier) {
+        result.length = v.length;
+        for (usize i = 0; i < v.length; ++i)
+            result.bytes[i] = static_cast<char>(v.bytes[i]);
+    } else if constexpr (type == Type::int32) {
+        result = read_int32(v);
+    } else {
+        u64 raw = 0;
+        for (usize i = 0; i < v.length; ++i)
+            raw |= static_cast<u64>(v.bytes[i]) << (8*i);
+        result = static_cast<T>(raw);
+    }
+    return {foundation::Status::ok, result};
+}
 }

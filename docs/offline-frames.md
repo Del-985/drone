@@ -60,4 +60,29 @@ records remain rejected without advancing the baseline. This does not negotiate
 schema versions, change v2 framing or support incompatible changes to existing
 field definitions. Reserve ID zero; never repurpose existing IDs.
 
+## LandOS offline record store
+
+Both operating systems compile the same `shared/include/protocol/offline_fields.def`
+through `offline_dictionary.hpp`. This single field list generates the stable
+IDs, metadata and typed `State` members. LandOS includes the shared headers
+directly; it does not import FlightOS kernel code or maintain another dictionary.
+
+`ground-os/include/offline_record_store.hpp` provides a bounded, in-memory
+latest-record snapshot per archive stream. Each field preserves its exact C++
+type, timestamp and validity. A separate received flag distinguishes no record
+from an explicitly unavailable record (including timestamp zero). Explicitly
+invalid or unavailable records clear the previous value. Older per-field
+timestamps do not overwrite newer samples; equal timestamps use the last
+accepted sequence. Gaps do not automatically invalidate unrelated fields.
+Callers must interpret validity, arrival history and gaps together.
+
+`OfflineArchiveStore` owns the receiver and typed store. Its import result
+separates frame delivery from storage outcome, including timestamp regression.
+An accepted frame with an older timestamp still consumes its sequence number.
+Unknown, malformed, duplicate and stale frames never change the stored state.
+Start a new instance for a new producer session; timestamps are boot-relative.
+Readers use the const typed state or query a canonical record by shared ID.
+This is single-context, volatile memory for offline archives, not persistent
+history, a concurrent database, or live telemetry.
+
 CRC detects accidental corruption and provides no authentication. This experiment has no live I/O, retransmission, buffering for jitter, or handover logic. Run make test for host checks and sh tools/test-qemu-boot.sh after rebuilding the kernel for the COMMS marker.
