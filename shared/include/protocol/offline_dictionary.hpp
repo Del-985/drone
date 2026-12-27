@@ -96,6 +96,8 @@ inline constexpr Definition dictionary[] = {
 inline constexpr usize count = sizeof(dictionary) / sizeof(dictionary[0]);
 
 constexpr bool unique() noexcept {
+    for (const auto& def : dictionary)
+        if (static_cast<u16>(def.id) == 0) return false;
     for (usize i=0; i<count; ++i)
         for (usize j=i+1; j<count; ++j)
             if (dictionary[i].id == dictionary[j].id ||

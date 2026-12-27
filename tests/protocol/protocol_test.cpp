@@ -87,6 +87,14 @@ static bool unhex(const char* text, u8* out, usize n) {
     return true;
 }
 
+// Simulated older dictionary: only the original boot counter is known.
+constexpr foundation::Result<offline::Definition> older_lookup(u16 id) noexcept {
+    return id == 100 ? offline::describe(id)
+        : foundation::Result<offline::Definition>{foundation::Status::invalid_argument, {}};
+}
+using OlderReceiver = comms::Receiver<older_lookup>;
+using Policy = comms::UnknownFieldPolicy;
+
 // Every reference frame must decode to its listed record and re-encode unchanged.
 static void reference_frames(const char* path) {
     std::FILE* file = std::fopen(path, "r");
@@ -96,6 +104,8 @@ static void reference_frames(const char* path) {
     unsigned long long timestamp;
     char value[65], frame[2 * comms::size + 1];
     unsigned lines = 0;
+    OlderReceiver older(1, Policy::skip);
+    diagnostics::OfflineRecord old_out{};
     unsigned covered[1U << 16][3]{};
     while (std::fscanf(file, "%u %u %u %u %llu %u %64s %116s", &id, &type, &validity, &seq,
                        &timestamp, &length, value, frame) == 8) {
@@ -121,6 +131,10 @@ static void reference_frames(const char* path) {
         comms::Receiver<> rx(seq);
         CHECK(rx.receive(wire, comms::size, decoded) == D::accepted);
         CHECK(same(decoded, expected));
+        const auto previous = old_out;
+        CHECK(older.receive(wire, comms::size, old_out) ==
+              (id == 100 ? D::accepted : D::unsupported_field));
+        CHECK(same(old_out, id == 100 ? expected : previous));
         comms::Frame encoded{};
         CHECK(comms::encode(expected, seq, encoded));
         CHECK(std::memcmp(encoded.bytes, wire, comms::size) == 0);
@@ -252,12 +266,107 @@ static void sequence_rules() {
     CHECK(deliver(joined, 2U) == D::accepted);
 }
 
+static void rechecksum(comms::Frame& frame) {
+    const auto crc = comms::checksum(frame.bytes, comms::checked);
+    for (usize i = 0; i < 4; ++i)
+        frame.bytes[comms::checked+i] = static_cast<u8>(crc >> (8*i));
+}
+
+static comms::Frame warning_frame(u32 seq) {
+    diagnostics::OfflineRecord r{};
+    r.field_id = 101;
+    r.category = offline::Category::diagnostics;
+    r.validity = V::valid;
+    r.value = offline::pack(u32{42});
+    comms::Frame f{};
+    CHECK(comms::encode(r, seq, f));
+    return f;
+}
+
+static void version_skew() {
+    diagnostics::OfflineRecord out{};
+    out.field_id = 0xbeef;
+    const auto sentinel = out;
+    auto receive = [&](auto& rx, const comms::Frame& f) {
+        return rx.receive(f.bytes, comms::size, out);
+    };
+    OlderReceiver strict;
+    CHECK(receive(strict, warning_frame(1)) == D::malformed);
+    CHECK(same(out, sentinel));
+    CHECK(receive(strict, frame_for(2)) == D::gap);
+
+    OlderReceiver compatible(1, Policy::skip);
+    out = sentinel;
+    CHECK(receive(compatible, warning_frame(1)) == D::unsupported_field);
+    CHECK(same(out, sentinel));
+    CHECK(receive(compatible, warning_frame(1)) == D::duplicate);
+    CHECK(receive(compatible, frame_for(2)) == D::accepted);
+    const auto known = out;
+    CHECK(receive(compatible, warning_frame(1)) == D::stale);
+    CHECK(receive(compatible, warning_frame(4)) == D::unsupported_field_gap);
+    CHECK(same(out, known));
+    CHECK(receive(compatible, frame_for(5)) == D::accepted);
+
+    OlderReceiver initial_gap(1, Policy::skip);
+    CHECK(receive(initial_gap, warning_frame(2)) == D::unsupported_field_gap);
+    CHECK(receive(initial_gap, frame_for(3)) == D::accepted);
+    auto late = OlderReceiver::late_join(Policy::skip);
+    CHECK(receive(late, warning_frame(90)) == D::unsupported_field);
+    CHECK(receive(late, frame_for(91)) == D::accepted);
+    OlderReceiver wrap(0xffffffffU, Policy::skip);
+    CHECK(receive(wrap, warning_frame(0xffffffffU)) == D::unsupported_field);
+    CHECK(receive(wrap, frame_for(0)) == D::accepted);
+    CHECK(receive(wrap, warning_frame(2)) == D::unsupported_field_gap);
+    CHECK(receive(wrap, frame_for(3)) == D::accepted);
+
+    // Even with an intact CRC, malformed records are not compatibility skips.
+    const unsigned cases[][2] = {
+        {8, 0}, {10, 9}, {11, 3}, {11, 0}, {12, 0},
+        {12, 11}, {12, 1}, {13, 3}, {13, 33}, {30, 1}
+    };
+    for (const auto& c : cases) {
+        OlderReceiver rx(1, Policy::skip);
+        auto f = warning_frame(1);
+        f.bytes[c[0]] = static_cast<u8>(c[1]);
+        rechecksum(f);
+        out = sentinel;
+        CHECK(receive(rx, f) == D::malformed);
+        CHECK(same(out, sentinel));
+        CHECK(receive(rx, frame_for(1)) == D::accepted);
+    }
+    OlderReceiver crc_rx(1, Policy::skip);
+    auto broken = warning_frame(1);
+    broken.bytes[comms::checked] ^= 1;
+    CHECK(receive(crc_rx, broken) == D::malformed);
+    CHECK(receive(crc_rx, frame_for(1)) == D::accepted);
+
+    // Known-field constraints cannot be bypassed by the compatibility policy.
+    comms::Receiver<> full(1, Policy::skip);
+    auto wrong_category = frame_for(1);
+    wrong_category.bytes[10] = 1;
+    rechecksum(wrong_category);
+    CHECK(receive(full, wrong_category) == D::malformed);
+    CHECK(receive(full, frame_for(1)) == D::accepted);
+    diagnostics::OfflineRecord capacity{};
+    capacity.field_id = 603;
+    capacity.category = offline::Category::energy_records;
+    capacity.validity = V::valid;
+    capacity.value = offline::pack(u16{10000});
+    comms::Frame bad_range{};
+    CHECK(comms::encode(capacity, 2, bad_range));
+    bad_range.bytes[22] = 0x11; // 10001 basis points
+    rechecksum(bad_range);
+    CHECK(receive(full, bad_range) == D::malformed);
+    CHECK(receive(full, frame_for(2)) == D::accepted);
+}
+
 int main(int argc, char** argv) {
     if (argc != 2) return 2;
     reference_frames(argv[1]);
     out_of_range_values();
     malformed_frames();
     sequence_rules();
+    version_skew();
     std::printf("protocol tests: %d failure(s)\n", failures);
     return failures ? 1 : 0;
 }

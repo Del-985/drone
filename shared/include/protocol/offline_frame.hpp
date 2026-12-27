@@ -46,23 +46,44 @@ constexpr bool encode(const OfflineRecord& record, u32 seq, Frame& out) noexcept
     return true;
 }
 
-enum class Delivery { malformed, accepted, gap, duplicate, stale };
+enum class Delivery {
+    malformed, accepted, gap, duplicate, stale,
+    unsupported_field, unsupported_field_gap
+};
+enum class UnknownFieldPolicy { reject, skip };
+
+// Validate the known wire representation, not unknown field-specific semantics.
+// A skipped record is never exposed to the consumer.
+constexpr bool valid_unknown_field(const OfflineRecord& record) noexcept {
+    const auto type = record.value.type;
+    if (record.field_id == 0 ||
+        record.category > offline::Category::history ||
+        type < offline::Type::boolean || type > offline::Type::fault_severity)
+        return false;
+    const offline::Definition generic{
+        static_cast<offline::Id>(record.field_id), {}, record.category,
+        offline::Unit::none, type};
+    return offline::valid_value(generic, record.value, record.validity);
+}
 
 template<auto Lookup = diagnostics::lookup_field>
 class Receiver {
     bool anchored_ = true;
     bool received_ = false;
     u32 last_ = 0;
+    UnknownFieldPolicy unknown_;
 public:
     // A fresh recorder starts at sequence 1. A known different starting
     // sequence may be supplied by the session owner (including wrap to 0).
-    constexpr explicit Receiver(u32 first_expected = 1) noexcept
-        : last_(first_expected - 1U) {}
+    constexpr explicit Receiver(u32 first_expected = 1,
+        UnknownFieldPolicy unknown = UnknownFieldPolicy::reject) noexcept
+        : last_(first_expected - 1U), unknown_(unknown) {}
 
     // Only for joining an existing stream whose initial sequence is unknown.
     // Loss before the first valid frame cannot be inferred in this mode.
-    static constexpr Receiver late_join() noexcept {
-        Receiver r{};
+    static constexpr Receiver late_join(
+        UnknownFieldPolicy unknown = UnknownFieldPolicy::reject) noexcept {
+        Receiver r{1, unknown};
         r.anchored_ = false;
         return r;
     }
@@ -74,7 +95,17 @@ public:
         for (usize i = 0; i < 4; ++i)
             if (b[checked+i] != static_cast<u8>(crc >> (8*i))) return Delivery::malformed;
         const auto record = diagnostics::decode_record(b + prefix);
-        if (!valid<Lookup>(record)) return Delivery::malformed;
+        const auto field = Lookup(record.field_id);
+        const bool unsupported = !field.ok();
+        if (unsupported) {
+            if (unknown_ != UnknownFieldPolicy::skip ||
+                field.status != foundation::Status::invalid_argument ||
+                !valid_unknown_field(record))
+                return Delivery::malformed;
+        } else if (field.value.category != record.category ||
+                   !offline::valid_value(field.value, record.value, record.validity)) {
+            return Delivery::malformed;
+        }
         u32 seq = 0;
         for (usize i = 0; i < 4; ++i) seq |= static_cast<u32>(b[4+i]) << (8*i);
         const auto delta = seq - last_;
@@ -84,6 +115,8 @@ public:
         last_ = seq;
         anchored_ = true;
         received_ = true;
+        if (unsupported)
+            return gap ? Delivery::unsupported_field_gap : Delivery::unsupported_field;
         out = record;
         return gap ? Delivery::gap : Delivery::accepted;
     }
