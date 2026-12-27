@@ -2,7 +2,7 @@
 
 ## Operating System Separation
 
-The repository contains two independent experimental operating systems sharing only architecture-independent utilities under `shared/include/`. Neither OS may import the other's kernel or internal headers.
+The repository contains two independent experimental operating systems sharing only architecture-independent utilities and platform-independent protocol contracts under `shared/include/`. `shared/` depends on neither OS. Neither OS may import the other's kernel or internal headers.
 
 - **FlightOS (`drone-os/`):** Experimental onboard operating system. Experimental software milestone: `0.8.0`. The initial kernel image and memory layout are specific to QEMU `virt` testing.
 - **LandOS (`ground-os/`):** Independent ground monitoring operating system. Suspended at `0.1.0` until communications hardware is selected.
@@ -40,7 +40,7 @@ Directory names (`drone-os/`, `ground-os/`) and Make targets (`drone-os`, `groun
 - Redundancy, robustness, durability, reliability, maintainability, and deterministic behavior where applicable.
 - Comprehensive automated testing, explicit error handling, bounded resources, and portable interfaces.
 - **Availability target:** `99.999%` is an aspirational engineering target to evaluate, **not** an achieved reliability figure.
-- **Telemetry distinction:** The current schema revision 3 contains 52 typed offline administrative, diagnostic and maintenance fields in nine categories, defined in `drone-os/include/offline_fields.def` and exposed by `offline_telemetry_dictionary.hpp`. Values may have explicit validity, units and bounded types. It does **not** represent live flight telemetry.
+- **Telemetry distinction:** The current schema revision 3 contains 52 typed offline administrative, diagnostic and maintenance fields in nine categories, defined in `shared/include/protocol/offline_fields.def` and exposed by `protocol/offline_dictionary.hpp`. Values may have explicit validity, units and bounded types. It does **not** represent live flight telemetry.
 
 ## Verification Tiers
 

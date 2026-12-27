@@ -7,7 +7,7 @@ One 58-byte frame carries one typed offline record. Integers use little-endian o
 | 0 | 2 | ASCII FO |
 | 2 | 1 | Version 2 |
 | 3 | 1 | Payload length 46 |
-| 4 | 4 | IPC sequence |
+| 4 | 4 | Producer sequence |
 | 8 | 2 | Field ID |
 | 10 | 1 | Category |
 | 11 | 1 | Validity |
@@ -18,6 +18,23 @@ One 58-byte frame carries one typed offline record. Integers use little-endian o
 | 54 | 4 | CRC-32/ISO-HDLC over bytes 0 through 53 |
 
 Version-1 frames are rejected. Schema revision 3 adds type and field identifiers without changing the version-2 frame layout. Earlier readers reject unregistered field IDs. Validity, category, type, length, value range and zero padding are validated against the dictionary. See [schema](offline-schema.md).
+
+## Shared contract
+
+The code is in `shared/include/protocol/` and depends only on `shared/include/`. A freestanding consumer must provide `memcpy` and `memset`, which the compiler may call.
+
+Serialized enumerations have explicit values. Never renumber or reuse a value.
+
+`tests/protocol/reference-frames-v2.txt` holds frames produced before the protocol moved to `shared/`. A change that alters them is a wire format change.
+
+## Producer sequence rules
+
+- A stream starts at sequence 1 and counts modulo 2^32.
+- Each logical record uses exactly one sequence number, when it is accepted for sending or permanently discarded.
+- A refused record that will be retried uses no number. A discarded record uses one, so the receiver sees a gap. FlightOS does this with `report_drop()`.
+- A producer that restarts begins a new stream and needs a new receiver. The wire carries no session identity.
+
+## Receiver rules
 
 Use one receiver per ordered stream and recreate it when the recorder resets. A default receiver expects sequence 1 because a fresh recorder begins there, so a first valid frame with a forward gap reports missing initial records. A session owner may explicitly construct a receiver with a different known starting sequence. For an existing stream with no known starting sequence, explicitly use `Receiver<>::late_join()`; only then does the first valid frame establish a baseline without detecting preceding loss. No sequence handshake or session identity is present on the wire; the caller must select the proper session and start sequence out of band. A forward distance of 2 through 2^31−1 accepts the newer sample and flags a gap. Late frames and the ambiguous half-range are stale. A repeated last sequence is a duplicate. Rejections preserve the output and baseline.
 
