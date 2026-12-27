@@ -4,7 +4,7 @@
 #include <cstring>
 #include <initializer_list>
 
-#include "comms/offline_frame.hpp"
+#include "protocol/offline_frame.hpp"
 
 using namespace flightos;
 using foundation::u16;

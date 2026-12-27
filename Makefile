@@ -17,6 +17,7 @@ ARM_FLAGS := $(FLAGS) -ffreestanding -fno-exceptions -fno-rtti -mgeneral-regs-on
 all: test
 test:
 	mkdir -p build
+	sh tools/check-shared.sh $(HOST_CXX) $(FLAGS)
 	$(HOST_CXX) $(FLAGS) -Ishared/include tests/smoke.cpp -o build/smoke
 	./build/smoke
 	$(HOST_CXX) $(FLAGS) -O2 -ffreestanding -fno-builtin -Ishared/include -c drone-os/kernel/runtime.cpp -o build/runtime-host.o
@@ -24,7 +25,7 @@ test:
 	./build/memset-test
 	$(HOST_CXX) $(FLAGS) -O2 -pthread -Ishared/include -Idrone-os tests/ipc_stress.cpp -o build/ipc-stress-host
 	./build/ipc-stress-host
-	$(HOST_CXX) $(FLAGS) -Ishared/include -Idrone-os tests/protocol/protocol_test.cpp -o build/protocol-test
+	$(HOST_CXX) $(FLAGS) -Ishared/include tests/protocol/protocol_test.cpp -o build/protocol-test
 	./build/protocol-test tests/protocol/reference-frames-v2.txt
 	$(HOST_CXX) $(FLAGS) -Ishared/include -Idrone-os tests/protocol_loss_test.cpp -o build/protocol-loss-test
 	./build/protocol-loss-test
@@ -32,13 +33,14 @@ test-sanitize:
 	mkdir -p build
 	$(HOST_CXX) $(FLAGS) -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Ishared/include tests/smoke.cpp -o build/smoke-asan
 	./build/smoke-asan
-	$(HOST_CXX) $(FLAGS) -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Ishared/include -Idrone-os tests/protocol/protocol_test.cpp -o build/protocol-asan
+	$(HOST_CXX) $(FLAGS) -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Ishared/include tests/protocol/protocol_test.cpp -o build/protocol-asan
 	./build/protocol-asan tests/protocol/reference-frames-v2.txt
 	$(HOST_CXX) $(FLAGS) -O1 -g -fsanitize=thread -pthread -Ishared/include -Idrone-os tests/ipc_stress.cpp -o build/ipc-stress
 	./build/ipc-stress
 arm-check: drone-os ground-os drone-os-kernel
 drone-os:
 	mkdir -p build/drone-os
+	sh tools/check-shared.sh $(ARM_CXX) $(ARM_FLAGS)
 	$(ARM_CXX) $(ARM_FLAGS) -Ishared/include -c drone-os/kernel/probe.cpp -o build/drone-os/probe.o
 	$(ARM_CXX) $(ARM_FLAGS) -Ishared/include -Idrone-os/include -Idrone-os -c drone-os/tests/foundation_headers_check.cpp -o build/drone-os/foundation_headers.o
 drone-os-kernel:
