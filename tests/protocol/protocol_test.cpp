@@ -17,6 +17,49 @@ using offline::Unit;
 using V = telemetry::Validity;
 using D = comms::Delivery;
 
+// Serialized values are part of the wire contract.
+static_assert(static_cast<int>(flightos::offline::Category::diagnostics) == 0);
+static_assert(static_cast<int>(flightos::offline::Category::software) == 1);
+static_assert(static_cast<int>(flightos::offline::Category::maintenance) == 2);
+static_assert(static_cast<int>(flightos::offline::Category::inventory) == 3);
+static_assert(static_cast<int>(flightos::offline::Category::energy_records) == 4);
+static_assert(static_cast<int>(flightos::offline::Category::airframe_records) == 5);
+static_assert(static_cast<int>(flightos::offline::Category::communications_records) == 6);
+static_assert(static_cast<int>(flightos::offline::Category::fault_records) == 7);
+static_assert(static_cast<int>(flightos::offline::Category::history) == 8);
+static_assert(static_cast<int>(flightos::offline::Type::boolean) == 1);
+static_assert(static_cast<int>(flightos::offline::Type::uint16) == 2);
+static_assert(static_cast<int>(flightos::offline::Type::uint32) == 3);
+static_assert(static_cast<int>(flightos::offline::Type::uint64) == 4);
+static_assert(static_cast<int>(flightos::offline::Type::identifier) == 5);
+static_assert(static_cast<int>(flightos::offline::Type::reset_reason) == 6);
+static_assert(static_cast<int>(flightos::offline::Type::int32) == 7);
+static_assert(static_cast<int>(flightos::offline::Type::inspection_result) == 8);
+static_assert(static_cast<int>(flightos::offline::Type::update_result) == 9);
+static_assert(static_cast<int>(flightos::offline::Type::fault_severity) == 10);
+static_assert(static_cast<int>(flightos::offline::ResetReason::unknown) == 0);
+static_assert(static_cast<int>(flightos::offline::ResetReason::power_on) == 1);
+static_assert(static_cast<int>(flightos::offline::ResetReason::software) == 2);
+static_assert(static_cast<int>(flightos::offline::ResetReason::watchdog) == 3);
+static_assert(static_cast<int>(flightos::offline::ResetReason::brownout) == 4);
+static_assert(static_cast<int>(flightos::offline::ResetReason::external) == 5);
+static_assert(static_cast<int>(flightos::offline::InspectionResult::unknown) == 0);
+static_assert(static_cast<int>(flightos::offline::InspectionResult::passed) == 1);
+static_assert(static_cast<int>(flightos::offline::InspectionResult::failed) == 2);
+static_assert(static_cast<int>(flightos::offline::InspectionResult::deferred) == 3);
+static_assert(static_cast<int>(flightos::offline::UpdateResult::unknown) == 0);
+static_assert(static_cast<int>(flightos::offline::UpdateResult::succeeded) == 1);
+static_assert(static_cast<int>(flightos::offline::UpdateResult::failed) == 2);
+static_assert(static_cast<int>(flightos::offline::UpdateResult::rolled_back) == 3);
+static_assert(static_cast<int>(flightos::offline::FaultSeverity::unknown) == 0);
+static_assert(static_cast<int>(flightos::offline::FaultSeverity::informational) == 1);
+static_assert(static_cast<int>(flightos::offline::FaultSeverity::warning) == 2);
+static_assert(static_cast<int>(flightos::offline::FaultSeverity::error) == 3);
+static_assert(static_cast<int>(flightos::offline::FaultSeverity::critical) == 4);
+static_assert(static_cast<int>(flightos::telemetry::Validity::unavailable) == 0);
+static_assert(static_cast<int>(flightos::telemetry::Validity::valid) == 1);
+static_assert(static_cast<int>(flightos::telemetry::Validity::invalid) == 2);
+
 static int failures = 0;
 #define CHECK(cond) \
     do { if (!(cond)) { std::printf("line %d: %s\n", __LINE__, #cond); ++failures; } } while (0)

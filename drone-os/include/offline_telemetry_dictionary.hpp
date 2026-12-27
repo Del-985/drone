@@ -12,19 +12,19 @@ using telemetry::Validity;
 
 inline constexpr u16 schema_version = 3;
 enum class Category : u8 {
-    diagnostics, software, maintenance, inventory, energy_records,
-    airframe_records, communications_records, fault_records, history
+    diagnostics = 0, software = 1, maintenance = 2, inventory = 3, energy_records = 4,
+    airframe_records = 5, communications_records = 6, fault_records = 7, history = 8
 };
 enum class Unit : u8 { none, count, nanoseconds, bytes, hours, basis_points, millidegrees_celsius };
 enum class Type : u8 {
-    boolean = 1, uint16, uint32, uint64, identifier, reset_reason,
-    int32, inspection_result, update_result, fault_severity
+    boolean = 1, uint16 = 2, uint32 = 3, uint64 = 4, identifier = 5, reset_reason = 6,
+    int32 = 7, inspection_result = 8, update_result = 9, fault_severity = 10
 };
-enum class ResetReason : u8 { unknown, power_on, software, watchdog, brownout, external };
+enum class ResetReason : u8 { unknown = 0, power_on = 1, software = 2, watchdog = 3, brownout = 4, external = 5 };
 
-enum class InspectionResult : u8 { unknown, passed, failed, deferred };
-enum class UpdateResult : u8 { unknown, succeeded, failed, rolled_back };
-enum class FaultSeverity : u8 { unknown, informational, warning, error, critical };
+enum class InspectionResult : u8 { unknown = 0, passed = 1, failed = 2, deferred = 3 };
+enum class UpdateResult : u8 { unknown = 0, succeeded = 1, failed = 2, rolled_back = 3 };
+enum class FaultSeverity : u8 { unknown = 0, informational = 1, warning = 2, error = 3, critical = 4 };
 
 inline constexpr usize value_capacity = 32;
 
