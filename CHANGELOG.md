@@ -2,7 +2,12 @@
 
 All notable changes to this repository are recorded here. Documentation tracks verified implementation state only.
 
-## [Unreleased] - Audit fixes
+## [0.8.0] - Experimental software milestone
+
+- Fresh offline receive sessions flag a gap before their first accepted record; late joining is explicit.
+- Split normal and diagnostic QEMU images, retaining intrinsic boot self-tests and excluding portable mock suites from the normal image.
+- Retain documented FN990 registration modes 0–2; unconfirmed HP identity remains unsupported.
+- Both profiles are tested across optimization levels and initial exception levels; no physical hardware or operational qualification is claimed.
 
 - Preserve fragmented AT lines across command boundaries; lines already in progress while idle cannot become the next command's response.
 - Yield in the IPC stress observer; add a single-logical-CPU regression to CI.

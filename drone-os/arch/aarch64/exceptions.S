@@ -48,7 +48,9 @@ flightos_vector_table:
     // Emulator-only: deliberately exercise the target ABI's caller-saved x18
     // so the boot regression detects an omitted save even if the C++ handler
     // happens not to allocate x18 in a particular compiler/optimization.
+#if FLIGHTOS_DIAGNOSTICS
     mov x18, xzr
+#endif
     bl flightos_irq_dispatch
     ldr x18, [sp, #160]
     ldp x29, x30, [sp, #144]

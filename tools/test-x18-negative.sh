@@ -24,7 +24,7 @@ if grep -Fx "$save" "$vectors" || grep -Fx "$restore" "$vectors"; then
 fi
 
 status=0
-OPT=-O2 QEMU_MACHINE=virt sh tools/test-qemu-boot.sh > "$scratch/boot.log" 2>&1 || status=$?
+DIAGNOSTICS=1 OPT=-O2 QEMU_MACHINE=virt sh tools/test-qemu-boot.sh > "$scratch/boot.log" 2>&1 || status=$?
 cat "$scratch/boot.log"
 tr -d '\r' < "$scratch/boot.log" > "$scratch/normalized.log"
 # Compile failures, unrelated boot faults, and generic timeouts are not passes.

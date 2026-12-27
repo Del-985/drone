@@ -48,11 +48,13 @@ jobs:
         run: |
           sudo sysctl vm.mmap_rnd_bits=28  # ThreadSanitizer needs a smaller ASLR range
           make test-sanitize
-      - name: Boot at each optimisation level, from EL1 and EL2
+      - name: Boot diagnostic and normal profiles at each optimisation level, from EL1 and EL2
         run: |
-          for opt in -O0 -O2 -Os; do
-            for machine in virt virt,virtualization=on; do
-              OPT=$opt QEMU_MACHINE=$machine sh tools/test-qemu-boot.sh
+          for diagnostics in 0 1; do
+            for opt in -O0 -O2 -Os; do
+              for machine in virt virt,virtualization=on; do
+                DIAGNOSTICS=$diagnostics OPT=$opt QEMU_MACHINE=$machine sh tools/test-qemu-boot.sh
+              done
             done
           done
       - name: Verify x18 boot regression detects missing preservation

@@ -50,9 +50,23 @@ enum class Delivery { malformed, accepted, gap, duplicate, stale };
 
 template<auto Lookup = diagnostics::lookup_field>
 class Receiver {
-    bool started_ = false;
+    bool anchored_ = true;
+    bool received_ = false;
     u32 last_ = 0;
 public:
+    // A fresh recorder starts at sequence 1. A known different starting
+    // sequence may be supplied by the session owner (including wrap to 0).
+    constexpr explicit Receiver(u32 first_expected = 1) noexcept
+        : last_(first_expected - 1U) {}
+
+    // Only for joining an existing stream whose initial sequence is unknown.
+    // Loss before the first valid frame cannot be inferred in this mode.
+    static constexpr Receiver late_join() noexcept {
+        Receiver r{};
+        r.anchored_ = false;
+        return r;
+    }
+
     constexpr Delivery receive(const u8* b, usize n, OfflineRecord& out) noexcept {
         if (!b || n != size || b[0] != 'F' || b[1] != 'O' ||
             b[2] != 2 || b[3] != diagnostics::frame_bytes) return Delivery::malformed;
@@ -64,11 +78,12 @@ public:
         u32 seq = 0;
         for (usize i = 0; i < 4; ++i) seq |= static_cast<u32>(b[4+i]) << (8*i);
         const auto delta = seq - last_;
-        if (started_ && delta == 0) return Delivery::duplicate;
-        if (started_ && delta >= (1U << 31)) return Delivery::stale;
-        const bool gap = started_ && delta > 1;
+        if (anchored_ && delta == 0) return received_ ? Delivery::duplicate : Delivery::stale;
+        if (anchored_ && delta >= (1U << 31)) return Delivery::stale;
+        const bool gap = anchored_ && delta > 1;
         last_ = seq;
-        started_ = true;
+        anchored_ = true;
+        received_ = true;
         out = record;
         return gap ? Delivery::gap : Delivery::accepted;
     }
