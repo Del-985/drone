@@ -1,0 +1,205 @@
+// Wire contract tests. They use only the protocol headers.
+// Usage: protocol-test tests/protocol/reference-frames-v2.txt
+#include <cstdio>
+#include <cstring>
+#include <initializer_list>
+
+#include "comms/offline_frame.hpp"
+
+using namespace flightos;
+using foundation::u16;
+using foundation::u32;
+using foundation::u64;
+using foundation::u8;
+using foundation::usize;
+using offline::Type;
+using offline::Unit;
+using V = telemetry::Validity;
+using D = comms::Delivery;
+
+static int failures = 0;
+#define CHECK(cond) \
+    do { if (!(cond)) { std::printf("line %d: %s\n", __LINE__, #cond); ++failures; } } while (0)
+
+static bool same(const diagnostics::OfflineRecord& a, const diagnostics::OfflineRecord& b) {
+    return a.field_id == b.field_id && a.category == b.category && a.validity == b.validity &&
+        a.timestamp == b.timestamp && a.value.type == b.value.type &&
+        a.value.length == b.value.length &&
+        std::memcmp(a.value.bytes, b.value.bytes, sizeof(a.value.bytes)) == 0;
+}
+
+static bool unhex(const char* text, u8* out, usize n) {
+    if (std::strlen(text) != 2 * n) return false;
+    for (usize i = 0; i < n; ++i) {
+        unsigned byte = 0;
+        if (std::sscanf(text + 2 * i, "%2x", &byte) != 1) return false;
+        out[i] = static_cast<u8>(byte);
+    }
+    return true;
+}
+
+// Every reference frame must decode to its listed record and re-encode unchanged.
+static void reference_frames(const char* path) {
+    std::FILE* file = std::fopen(path, "r");
+    CHECK(file != nullptr);
+    if (!file) return;
+    unsigned id, type, validity, seq, length;
+    unsigned long long timestamp;
+    char value[65], frame[2 * comms::size + 1];
+    unsigned lines = 0;
+    bool covered[1 << 16]{};
+    while (std::fscanf(file, "%u %u %u %u %llu %u %64s %116s", &id, &type, &validity, &seq,
+                       &timestamp, &length, value, frame) == 8) {
+        ++lines;
+        diagnostics::OfflineRecord expected{}, decoded{};
+        const auto def = offline::describe(static_cast<u16>(id));
+        CHECK(def.ok());
+        expected.field_id = static_cast<u16>(id);
+        expected.category = def.value.category;
+        expected.validity = static_cast<V>(validity);
+        expected.timestamp = timestamp;
+        expected.value.type = static_cast<Type>(type);
+        expected.value.length = static_cast<u8>(length);
+        u8 wire[comms::size]{};
+        CHECK(unhex(value, expected.value.bytes, offline::value_capacity));
+        CHECK(unhex(frame, wire, comms::size));
+        comms::Receiver<> rx(seq);
+        CHECK(rx.receive(wire, comms::size, decoded) == D::accepted);
+        CHECK(same(decoded, expected));
+        comms::Frame encoded{};
+        CHECK(comms::encode(expected, seq, encoded));
+        CHECK(std::memcmp(encoded.bytes, wire, comms::size) == 0);
+        covered[id] = true;
+    }
+    CHECK(std::feof(file));
+    std::fclose(file);
+    CHECK(lines == 260);
+    for (const auto& def : offline::dictionary) CHECK(covered[static_cast<u16>(def.id)]);
+}
+
+static const offline::Definition* first(Type type, Unit unit) {
+    for (const auto& def : offline::dictionary)
+        if (def.type == type && (unit == Unit::none || def.unit == unit)) return &def;
+    return nullptr;
+}
+
+// One step past each limit must be refused.
+static void out_of_range_values() {
+    auto refused = [](const offline::Definition* def, offline::Value v) {
+        return def && !offline::valid_value(*def, v, V::valid);
+    };
+    auto num = [](Type t, u8 n, u64 v) { return offline::integer_value(t, n, v); };
+    CHECK(refused(first(Type::boolean, Unit::none), num(Type::boolean, 1, 2)));
+    CHECK(refused(first(Type::uint16, Unit::basis_points), num(Type::uint16, 2, 10001)));
+    CHECK(refused(first(Type::int32, Unit::millidegrees_celsius),
+                  num(Type::int32, 4, static_cast<u32>(-273151))));
+    CHECK(refused(first(Type::reset_reason, Unit::none), num(Type::reset_reason, 1, 6)));
+    CHECK(refused(first(Type::inspection_result, Unit::none), num(Type::inspection_result, 1, 4)));
+    CHECK(refused(first(Type::update_result, Unit::none), num(Type::update_result, 1, 4)));
+    CHECK(refused(first(Type::fault_severity, Unit::none), num(Type::fault_severity, 1, 5)));
+    CHECK(refused(first(Type::uint32, Unit::none), num(Type::uint32, 3, 1)));
+    CHECK(refused(first(Type::uint64, Unit::none), num(Type::uint64, 7, 1)));
+    const auto* name = first(Type::identifier, Unit::none);
+    CHECK(refused(name, num(Type::identifier, 0, 0)));
+    CHECK(refused(name, num(Type::identifier, 1, 31)));
+    CHECK(refused(name, num(Type::identifier, 1, 127)));
+    offline::Value longest{};
+    longest.type = Type::identifier;
+    longest.length = 33;
+    std::memset(longest.bytes, 'a', sizeof(longest.bytes));
+    CHECK(refused(name, longest));
+    CHECK(!offline::Identifier::from({"", 0}).ok());
+    CHECK(!offline::Identifier::from({"123456789012345678901234567890123", 33}).ok());
+}
+
+static comms::Frame frame_for(u32 seq) {
+    const auto def = offline::describe(100).value;
+    diagnostics::OfflineRecord r{};
+    r.field_id = 100;
+    r.category = def.category;
+    r.validity = V::valid;
+    r.value = offline::pack(u64{7});
+    comms::Frame f{};
+    CHECK(comms::encode(r, seq, f));
+    return f;
+}
+
+// A rejected frame must leave both the output and the sequence baseline alone.
+static void expect_malformed(const u8* bytes, usize n) {
+    comms::Receiver<> rx;
+    diagnostics::OfflineRecord out{};
+    out.field_id = 0xbeef;
+    CHECK(rx.receive(bytes, n, out) == D::malformed);
+    CHECK(out.field_id == 0xbeef);
+    const auto good = frame_for(1);
+    CHECK(rx.receive(good.bytes, comms::size, out) == D::accepted);
+}
+
+static void malformed_frames() {
+    const auto good = frame_for(1);
+    u8 longer[comms::size + 1]{};
+    std::memcpy(longer, good.bytes, comms::size);
+    expect_malformed(nullptr, comms::size);
+    expect_malformed(good.bytes, 0);
+    expect_malformed(good.bytes, comms::size - 1);
+    expect_malformed(longer, comms::size + 1);
+    for (usize bit = 0; bit < comms::size * 8; ++bit) {
+        auto f = good;
+        f.bytes[bit / 8] ^= static_cast<u8>(1U << (bit % 8));
+        expect_malformed(f.bytes, comms::size);
+    }
+    // Correct CRC, wrong contents: {offset, value}.
+    const unsigned cases[][2] = {
+        {0, 'X'}, {1, 'X'}, {2, 1}, {2, 3}, {3, 45},  // magic, version, length
+        {8, 0xff},                                    // unknown field id
+        {10, 1}, {10, 9},                             // category
+        {11, 0}, {11, 2}, {11, 3},                    // validity
+        {12, 0}, {12, 3}, {12, 11},                   // type
+        {13, 7}, {13, 9}, {13, 33},                   // value length
+        {30, 1},                                      // nonzero padding
+    };
+    for (const auto& c : cases) {
+        auto f = good;
+        f.bytes[c[0]] = static_cast<u8>(c[1]);
+        const u32 crc = comms::checksum(f.bytes, comms::checked);
+        for (usize i = 0; i < 4; ++i) f.bytes[comms::checked + i] = static_cast<u8>(crc >> (8 * i));
+        expect_malformed(f.bytes, comms::size);
+    }
+}
+
+static D deliver(comms::Receiver<>& rx, u32 seq) {
+    const auto f = frame_for(seq);
+    diagnostics::OfflineRecord out{};
+    return rx.receive(f.bytes, comms::size, out);
+}
+
+static void sequence_rules() {
+    comms::Receiver<> wrap(0xfffffffeU);
+    for (u32 seq : {0xfffffffeU, 0xffffffffU, 0U, 1U}) CHECK(deliver(wrap, seq) == D::accepted);
+    CHECK(deliver(wrap, 1U) == D::duplicate);
+    CHECK(deliver(wrap, 0xffffffffU) == D::stale);
+
+    comms::Receiver<> lost(0xffffffffU);
+    CHECK(deliver(lost, 0xffffffffU) == D::accepted);
+    CHECK(deliver(lost, 1U) == D::gap);  // 0 was never delivered
+
+    comms::Receiver<> half;
+    CHECK(deliver(half, 1U) == D::accepted);
+    CHECK(deliver(half, 1U + 0x80000000U) == D::stale);
+    CHECK(deliver(half, 1U + 0x7fffffffU) == D::gap);
+
+    comms::Receiver<> from_start;
+    CHECK(deliver(from_start, 2U) == D::gap);
+    auto joined = comms::Receiver<>::late_join();
+    CHECK(deliver(joined, 2U) == D::accepted);
+}
+
+int main(int argc, char** argv) {
+    if (argc != 2) return 2;
+    reference_frames(argv[1]);
+    out_of_range_values();
+    malformed_frames();
+    sequence_rules();
+    std::printf("protocol tests: %d failure(s)\n", failures);
+    return failures ? 1 : 0;
+}
