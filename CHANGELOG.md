@@ -4,9 +4,12 @@ All notable changes to this repository are recorded here. Documentation tracks v
 
 ## [Unreleased] - Shared protocol foundation
 
+- Add opt-in additive offline schema compatibility with distinct skipped-field and skipped-field-with-gap outcomes, preserving strict default validation and the v2 wire format.
+
 - Move the offline wire protocol and typed dictionary to shared/include/protocol while retaining FlightOS compatibility headers and recorder/IPC ownership.
 - Pin serialized enum values and 260 pre-migration reference frames, including every field and validity state. Check that shared headers compile without either OS.
-- No wire format, schema revision, version-skew behavior or LandOS changes.
+- Add LandOS read-only offline archive reader and a simulated FlightOS-to-LandOS compatibility test. Released LandOS version unchanged.
+- No wire format or schema revision changes.
 
 ## [0.8.0] - Experimental software milestone
 

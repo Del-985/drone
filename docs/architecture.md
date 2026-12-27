@@ -5,7 +5,7 @@
 The repository contains two independent experimental operating systems sharing only architecture-independent utilities and platform-independent protocol contracts under `shared/include/`. `shared/` depends on neither OS. Neither OS may import the other's kernel or internal headers.
 
 - **FlightOS (`drone-os/`):** Experimental onboard operating system. Experimental software milestone: `0.8.0`. The initial kernel image and memory layout are specific to QEMU `virt` testing.
-- **LandOS (`ground-os/`):** Independent ground monitoring operating system. Suspended at `0.1.0` until communications hardware is selected.
+- **LandOS (`ground-os/`):** Independent ground monitoring operating system. Development resumed for read-only offline protocol compatibility. Released version remains `0.1.0`.
 
 Directory names (`drone-os/`, `ground-os/`) and Make targets (`drone-os`, `ground-os`) are preserved.
 
@@ -44,7 +44,7 @@ Directory names (`drone-os/`, `ground-os/`) and Make targets (`drone-os`, `groun
 
 ## Verification Tiers
 
-1. **Host testing (`make test`):** Compiles and runs C++20 tests on the host using GCC and Clang (currently decoupled from suspended `ground-os/` tests).
+1. **Host testing (`make test`):** Compiles and runs C++20 tests on the host using GCC and Clang (including offline producer/consumer compatibility across FlightOS and LandOS).
 2. **AArch64 compile checks (`make arm-check`):** Cross-compiles `probe.o` and `foundation_headers.o`, builds the direct-load QEMU ELF, and compiles the `ground-os` probe. The ELF is an emulator-only experimental image.
 3. **Reproducibility checks (`tools/check-reproducibility.sh`):** Byte-for-byte comparison of clean-build `.o` outputs and the ELF using the same toolchain and checkout.
 4. **Host memory tests (`make test`):** Exercise region validation, aligned bump allocation, and fixed-pool behavior without `ground-os/` dependencies.

@@ -5,7 +5,7 @@ Experimental embedded operating systems research. No flight-ready software, oper
 ## Operating Systems
 
 - **FlightOS (`drone-os/`):** Experimental onboard operating system, version `0.8.0` (experimental software milestone). Its memory architecture, execution architecture, and executable image are for isolated QEMU `virt` testing; NXP S32G-VNP-RDB3 memory integration and hardware execution are not implemented or verified.
-- **LandOS (`ground-os/`):** Independent ground monitoring operating system. **Suspended** until communications hardware is selected. Current version: `0.1.0` (do not modify without explicit authorization).
+- **LandOS (`ground-os/`):** Independent ground monitoring operating system. Development resumed for read-only offline protocol compatibility. Current released version: `0.1.0`; no live communications implemented.
 
 ## Current Status (`0.8.0`)
 
