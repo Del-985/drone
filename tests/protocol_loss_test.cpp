@@ -1,6 +1,6 @@
 // FlightOS producer side: only a permanently dropped record leaves a gap.
 #include "comms/offline_frame.hpp"
-#include "../ground-os/include/offline_archive_reader.hpp"
+#include "../ground-os/include/offline_record_store.hpp"
 
 using namespace flightos;
 
@@ -12,35 +12,35 @@ constexpr foundation::Result<offline::Definition> older_lookup(foundation::u16 i
 
 static bool landos_archive() {
     diagnostics::OfflineRecorder<1> recorder;
-    landos::OfflineArchiveReader<older_lookup> reader;
-    diagnostics::OfflineRecord out{};
+    landos::OfflineArchiveStore<older_lookup> archive;
     using D = comms::Delivery;
     const auto put = [&](foundation::u16 id, offline::Value value) {
         return recorder.record(1, id, 0, value, telemetry::Validity::valid).ok();
     };
-    const auto read = [&] {
+    const auto read = [&](D expected, landos::Storage storage) {
         ipc::MessageHeader header{};
         diagnostics::OfflineRecord record{};
         comms::Frame frame{};
         if (recorder.pop(header, record) != foundation::Status::ok ||
-            !comms::encode(record, header.sequence, frame)) return D::malformed;
-        return reader.read(frame.bytes, comms::size, out);
+            !comms::encode(record, header.sequence, frame)) return false;
+        const auto result = archive.ingest(frame.bytes, comms::size);
+        return result.delivery == expected && result.storage == storage;
     };
     const auto boot = [&](foundation::u8 value) {
-        return out.field_id == 100 && out.value.type == offline::Type::uint64 &&
-            out.value.length == 8 && out.value.bytes[0] == value;
+        const auto& sample = archive.records().state().boot_count;
+        return sample.validity == telemetry::Validity::valid && sample.value == value;
     };
-    if (!put(100, offline::pack(foundation::u64{1})) || read() != D::accepted ||
+    if (!put(100, offline::pack(foundation::u64{1})) || !read(D::accepted, landos::Storage::stored) ||
         !boot(1)) return false;
     if (!put(101, offline::pack(foundation::u32{2})) ||
-        read() != D::unsupported_field || !boot(1)) return false;
-    if (!put(100, offline::pack(foundation::u64{3})) || read() != D::accepted ||
+        !read(D::unsupported_field, landos::Storage::not_stored) || !boot(1)) return false;
+    if (!put(100, offline::pack(foundation::u64{3})) || !read(D::accepted, landos::Storage::stored) ||
         !boot(3)) return false;
     recorder.report_drop();
     if (!put(101, offline::pack(foundation::u32{4})) ||
-        read() != D::unsupported_field_gap || !boot(3)) return false;
+        !read(D::unsupported_field_gap, landos::Storage::not_stored) || !boot(3)) return false;
     return put(100, offline::pack(foundation::u64{5})) &&
-        read() == D::accepted && boot(5);
+        read(D::accepted, landos::Storage::stored) && boot(5);
 }
 
 int main() {
