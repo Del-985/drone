@@ -4,6 +4,9 @@ All notable changes to this repository are recorded here. Documentation tracks v
 
 ## [Unreleased] - Audit fixes
 
+- Preserve fragmented AT lines across command boundaries; lines already in progress while idle cannot become the next command's response.
+- Yield in the IPC stress observer; add a single-logical-CPU regression to CI.
+
 Revisions to Claude’s initial audit series against 3a87200. QEMU-only boot changes; no physical hardware verification. See docs/audit-remediation.md.
 
 - Fixed the GCC build of the PCIe code and MSI setup on functions with fewer than 32 vectors.

@@ -37,6 +37,10 @@ jobs:
           clang++ --version
           qemu-system-aarch64 --version
       - run: make test
+      - name: Single-core IPC stress regression
+        run: |
+          cpu=$(python3 -c 'import os; print(min(os.sched_getaffinity(0)))')
+          taskset -c "$cpu" ./build/ipc-stress-host
       - run: make clean && make test HOST_CXX=clang++
       - run: make arm-check
       - run: sh tools/check-reproducibility.sh

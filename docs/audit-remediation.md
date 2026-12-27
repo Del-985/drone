@@ -43,3 +43,18 @@ MSI-X boundary cases, interrupt contention and concurrent teardown.
 
 Review exact CI artifacts for build and boot results; this document does not claim
 independent Claude validation of the revised patch series.
+
+## Full-repository audit follow-up
+
+On base `4456c6c`, the follow-up audit reproduced two defects. The read-only
+FN990A40 probe now retains partial lines across command boundaries and ignores
+a line begun before the next command, even if it resembles a terminal result
+or identity. Regression coverage includes every split position in representative
+idle lines, and completion before or after issuing the next command.
+The IPC diagnostic observer yields between samples; the host stress test is
+also run pinned to a single available logical CPU in CI. No production IPC
+algorithm change is needed for that finding.
+
+The registration mode range, additional model identifiers, first-record loss
+semantics, boot-test separation and licensing remain separate decisions.
+No physical modem or board qualification is claimed.
