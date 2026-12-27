@@ -19,7 +19,7 @@ The root exposes a privileged low-level bus, not a security boundary. No general
 ## Verification
 
 - Run `make test` (host smoke plus runtime memset test).
-- CI cross-compiles freestanding AArch64 and boots QEMU virt; `tools/test-qemu-boot.sh` requires PCIE MOCK: OK, PCIE ROOT MOCK: OK and PCIE ENDPOINT MOCK: OK.
+- CI cross-compiles freestanding AArch64 and boots QEMU virt; the diagnostic profile of `tools/test-qemu-boot.sh` requires PCIE MOCK: OK, PCIE ROOT MOCK: OK and PCIE ENDPOINT MOCK: OK.
 - The root fixture and endpoint fixtures cover successful MSI and MSI-X, BAR sizing and restoration, denial of unauthorized DMA, cleanup and quarantine, incorrect mapping and unexpected active iATU, config write failure, lost revocation, generation reuse and rejected stale completion/ownership, MSI receiver W1C dispatch and failure.
 - Suggested independent audit: test additional malformed capabilities, per-operation write/read faults at every provisioning and rollback step, identity/link replacement, iATU programming and clear failures, partial grants/revocations, MSI-X table/PBA overlap and boundaries, interrupt contention and concurrent teardown. Audit can identify gaps in the fixture and add regression tests; passing CI is not a hardware or safety certification.
 

@@ -1,9 +1,11 @@
+#if FLIGHTOS_DIAGNOSTICS
 #include "../tests/offline_frame_test.hpp"
 #include "../tests/fn990a40_test.hpp"
 #include "../tests/usb_host_test.hpp"
 #include "../tests/pcie_test.hpp"
 #include "../tests/pcie_root_port_test.hpp"
 #include "../tests/pcie_endpoint_test.hpp"
+#endif
 #include "checked_math.hpp"
 #include "version.hpp"
 #include "drivers/pl011_uart.hpp"
@@ -259,6 +261,11 @@ extern "C" void flightos_kernel_main() {
     const auto frequency = read_cntfrq_el0();
     write_cstr("FlightOS " FLIGHTOS_VERSION "\n");
     write_cstr("TARGET: qemu-virt-aarch64\n");
+#if FLIGHTOS_DIAGNOSTICS
+    write_cstr("PROFILE: diagnostics\n");
+#else
+    write_cstr("PROFILE: normal\n");
+#endif
     flightos_install_vectors();
     if (flightos_exception_selftest() != 1U) {
         write_cstr("EXC: FAIL\n");
@@ -311,6 +318,7 @@ extern "C" void flightos_kernel_main() {
         halt();
     }
     write_cstr("TLM: OK\n");
+#if FLIGHTOS_DIAGNOSTICS
     if (!flightos::tests::offline_frame_test()) {
         write_cstr("COMMS: FAIL\n");
         halt();
@@ -341,6 +349,7 @@ extern "C" void flightos_kernel_main() {
         halt();
     }
     write_cstr("MODEM MOCK: OK\n");
+#endif
     const auto boot_time = flightos::live::elapsed_ns(started, read_cntpct_el0(), frequency);
     constexpr char firmware[] = FLIGHTOS_VERSION;
     if (!boot_time.ok() ||

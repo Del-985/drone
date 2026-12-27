@@ -55,6 +55,17 @@ The IPC diagnostic observer yields between samples; the host stress test is
 also run pinned to a single available logical CPU in CI. No production IPC
 algorithm change is needed for that finding.
 
-The registration mode range, additional model identifiers, first-record loss
-semantics, boot-test separation and licensing remain separate decisions.
+## Release review
+
+The supplied Telit AT guide Rev.2 (sections 3.2.19 and 3.2.20) documents
+registration modes 0–2, so the parser retains that restriction. The -HP
+model identifier requires hardware confirmation; it is not inferred from
+the hardware guide. A fresh offline receiver expects sequence 1; explicit
+late-join mode accepts an arbitrary starting frame with no prior-loss claim.
+Normal QEMU images retain intrinsic kernel boot checks but exclude portable
+mock suites and deliberate x18 clobbering; the diagnostics image includes both.
+CI checks both profiles and the diagnostic x18 mutation. Licensing remains
+an owner decision; no license grant is implied. The independently reported
+PCIe fault-injection audit covers simulated hardware; the external harness
+was not included in the patch archive.
 No physical modem or board qualification is claimed.

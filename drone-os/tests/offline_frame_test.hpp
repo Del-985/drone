@@ -8,7 +8,7 @@ inline bool offline_frame_test() noexcept {
     constexpr u8 vector[]{'1','2','3','4','5','6','7','8','9'};
     static_assert(checksum(vector, 9) == 0xcbf43926U && size == 58);
     Frame f{};
-    Receiver<> rx{};
+    Receiver<> rx{0xffffffffU};
     OfflineRecord in{123, offline::pack(foundation::u64{42}), 100, offline::Category::diagnostics, telemetry::Validity::valid};
     OfflineRecord out{};
     auto send = [&](u32 seq, Delivery expected) {
@@ -48,6 +48,20 @@ inline bool offline_frame_test() noexcept {
     in.field_id = 103;
     if (!encode(in, 4, f) || rx.receive(f.bytes, size, out) != Delivery::accepted ||
         out.value.type != offline::Type::boolean || out.value.bytes[0] != 1) return false;
+    // Fresh sessions know the first sequence, even if earlier frames vanished.
+    Receiver<> fresh{};
+    if (!encode(in, 0, f) || fresh.receive(f.bytes, size, out) != Delivery::stale ||
+        !encode(in, 3, f) || fresh.receive(f.bytes, size-1, out) != Delivery::malformed ||
+        fresh.receive(f.bytes, size, out) != Delivery::gap ||
+        fresh.receive(f.bytes, size, out) != Delivery::duplicate ||
+        !encode(in, 4, f) || fresh.receive(f.bytes, size, out) != Delivery::accepted) return false;
+    Receiver<> normal{};
+    if (!encode(in, 1, f) || normal.receive(f.bytes, size, out) != Delivery::accepted) return false;
+    Receiver<> wrapped{0};
+    if (!encode(in, 0, f) || wrapped.receive(f.bytes, size, out) != Delivery::accepted) return false;
+    auto late = Receiver<>::late_join();
+    if (!encode(in, 12345, f) || late.receive(f.bytes, size, out) != Delivery::accepted ||
+        !encode(in, 12347, f) || late.receive(f.bytes, size, out) != Delivery::gap) return false;
     // Exercise all remaining supported types, including missing values.
     const auto text = offline::Identifier::from({"board-A",7});
     const OfflineRecord cases[] = {

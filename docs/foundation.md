@@ -16,8 +16,8 @@ Portable, dependency-free C++20 header-only utilities under `shared/include/` sh
 
 ## Version Alignment
 
-- Root `VERSION`: `0.8.0-dev` (current FlightOS development baseline)
-- FlightOS `drone-os/VERSION`: `0.8.0-dev`
+- Root `VERSION`: `0.8.0` (experimental FlightOS software milestone)
+- FlightOS `drone-os/VERSION`: `0.8.0`
 - LandOS `ground-os/VERSION`: `0.1.0` (suspended / untouched)
 - `shared/include/version.hpp`: `0.2.0`
 

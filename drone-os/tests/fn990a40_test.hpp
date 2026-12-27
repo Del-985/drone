@@ -113,6 +113,19 @@ inline bool run() noexcept {
         }
     }
 
+    // The selected firmware reference documents only modes 0–2 for both
+    // read queries. Reject undocumented mode values without changing modem state.
+    p.detach();
+    if (p.attach(0) != Status::ok || !transact(p,"AT\r","OK\r\n",1) ||
+        !transact(p,"AT+CGMM\r","FN990A40\r\nOK\r\n",3) ||
+        !transact(p,"AT+CGMR\r","45.00.012\r\nOK\r\n",5) ||
+        !transact(p,"AT#USBCFG?\r","1\r\nOK\r\n",7) ||
+        !transact(p,"AT+CPIN?\r","+CPIN: READY\r\nOK\r\n",9) ||
+        !transact(p,"AT+CEREG?\r","+CEREG: 3,1\r\nOK\r\n",11) ||
+        !transact(p,"AT+C5GREG?\r","+C5GREG: 5,1\r\nOK\r\n",13) ||
+        p.phase() != Phase::complete || p.report().eps.validity != Validity::invalid ||
+        p.report().fivegs.validity != Validity::invalid) return false;
+
     p.detach();
     if (p.attach(10) != Status::ok || !p.take_command(11).ok()) return false;
     p.poll(10);
