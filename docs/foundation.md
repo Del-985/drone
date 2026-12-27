@@ -12,6 +12,8 @@ Portable, dependency-free C++20 header-only utilities under `shared/include/` sh
 - `text_view.hpp` — Borrowed non-owning `TextView` with `valid()` and `equal()`.
 - `version.hpp` — `foundation::{major = 0, minor = 2, patch = 0}`.
 
+`shared/include/protocol/` holds the platform-independent [offline protocol](offline-frames.md). `tools/check-shared.sh` compiles every shared header without either OS tree.
+
 `shared/src/` currently contains no compiled source files (`.gitkeep` only).
 
 ## Version Alignment

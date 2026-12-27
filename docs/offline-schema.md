@@ -1,6 +1,6 @@
 # Offline telemetry schema revision 3
 
-The expanded field list covers nine offline record categories. Each field has a stable numeric ID, name, C++ type, category and unit in `drone-os/include/offline_fields.def`. The list generates named state members and compile-time metadata. Revision 3 extends revision 2 without changing the original ten fields or the v2 frame layout.
+The expanded field list covers nine offline record categories. Each field has a stable numeric ID, name, C++ type, category and unit in `shared/include/protocol/offline_fields.def`. The list generates named state members and compile-time metadata. Revision 3 extends revision 2 without changing the original ten fields or the v2 frame layout.
 
 ## Diagnostics
 

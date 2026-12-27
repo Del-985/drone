@@ -2,13 +2,13 @@
 #include "types.hpp"
 #include "result.hpp"
 #include "text_view.hpp"
+#include "protocol/validity.hpp"
 namespace flightos::telemetry {
 using namespace foundation;
 inline constexpr u16 schema_version=1;
 enum class Variable : u16 { diagnostic_information=1, diagnostic_warnings=2, diagnostic_errors=3, test_cases_passed=4, test_cases_failed=5, invalid_records=6 };
 enum class Category : u8 { diagnostics, verification };
 enum class Unit : u8 { count };
-enum class Validity : u8 { unavailable, valid, invalid };
 struct Definition { Variable id; TextView name; Category category; Unit unit; };
 inline constexpr Definition definitions[]={
     {Variable::diagnostic_information,{"diagnostic_information",22},Category::diagnostics,Unit::count},
