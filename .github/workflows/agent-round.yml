@@ -1,0 +1,158 @@
+name: Agent round
+on:
+  workflow_call:
+    inputs:
+      round:
+        type: number
+        required: true
+      research_digest:
+        type: string
+        required: true
+      prior_digest:
+        type: string
+        default: ''
+      prior_audit_digest:
+        type: string
+        default: ''
+    secrets:
+      openai_key:
+        required: true
+      anthropic_key:
+        required: true
+    outputs:
+      digest:
+        value: ${{ jobs.propose.outputs.digest }}
+      tree:
+        value: ${{ jobs.validate.outputs.tree }}
+      verdict:
+        value: ${{ jobs.audit.outputs.verdict }}
+      audit_digest:
+        value: ${{ jobs.audit.outputs.digest }}
+permissions:
+  contents: read
+env:
+  BASE_SHA: ${{ github.sha }}
+  ISSUE_BODY: ${{ github.event.issue.body }}
+  ALLOW_CODE: ${{ vars.AGENT_ALLOW_CODE }}
+  RESEARCH_DIGEST: ${{ inputs.research_digest }}
+jobs:
+  propose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      digest: ${{ steps.propose.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agent-research-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/research
+      - if: inputs.round == 2
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agent-candidate-${{ github.run_id }}-${{ github.run_attempt }}-1
+          path: ${{ runner.temp }}/prior
+      - if: inputs.round == 2
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agent-audit-${{ github.run_id }}-${{ github.run_attempt }}-1
+          path: ${{ runner.temp }}/prior-audit
+      - id: propose
+        env:
+          ROUND: ${{ inputs.round }}
+          ASTRA_MODEL: ${{ vars.ASTRA_MODEL }}
+          OPENAI_API_KEY: ${{ secrets.openai_key }}
+          PRIOR_DIGEST: ${{ inputs.prior_digest }}
+          PRIOR_AUDIT_DIGEST: ${{ inputs.prior_audit_digest }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          args=(propose "$RUNNER_TEMP/research/research.json" "$RUNNER_TEMP/candidate.json")
+          case "$ROUND" in
+            1) ;;
+            2) args+=("$RUNNER_TEMP/prior/candidate.json" "$RUNNER_TEMP/prior-audit/audit.json") ;;
+            *) exit 1 ;;
+          esac
+          python3 .github/scripts/agent_pipeline.py "${args[@]}"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: agent-candidate-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
+          path: ${{ runner.temp }}/candidate.json
+          if-no-files-found: error
+          retention-days: 7
+  validate:
+    needs: propose
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      tree: ${{ steps.validate.outputs.tree }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agent-candidate-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
+          path: ${{ runner.temp }}/candidate
+      - id: validate
+        env:
+          CANDIDATE_DIGEST: ${{ needs.propose.outputs.digest }}
+        run: python3 .github/scripts/agent_pipeline.py validate "$RUNNER_TEMP/candidate/candidate.json"
+  test:
+    needs: [propose, validate]
+    uses: ./.github/workflows/ci.yml
+    with:
+      round: ${{ inputs.round }}
+      candidate_digest: ${{ needs.propose.outputs.digest }}
+      candidate_tree: ${{ needs.validate.outputs.tree }}
+  audit:
+    needs: [propose, validate, test]
+    if: >-
+      !cancelled() && needs.propose.result == 'success' &&
+      needs.validate.result == 'success' && needs.test.result == 'success' 
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      digest: ${{ steps.audit.outputs.digest }}
+      verdict: ${{ steps.audit.outputs.verdict }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agent-candidate-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
+          path: ${{ runner.temp }}/candidate
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agent-research-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/research
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: check-log-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}-gcc-13
+          path: ${{ runner.temp }}/gcc13
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: check-log-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}-current-gcc
+          path: ${{ runner.temp }}/current
+      - id: audit
+        env:
+          CANDIDATE_DIGEST: ${{ needs.propose.outputs.digest }}
+          CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL }}
+          ANTHROPIC_API_KEY: ${{ secrets.anthropic_key }}
+        run: |
+          python3 .github/scripts/agent_pipeline.py audit "$RUNNER_TEMP/candidate/candidate.json" \
+            "$RUNNER_TEMP/research/research.json" "$RUNNER_TEMP/audit.json" \
+            "$RUNNER_TEMP/gcc13/checks.log" "$RUNNER_TEMP/current/checks.log" \
+            "$RUNNER_TEMP/gcc13/check-status.txt" "$RUNNER_TEMP/current/check-status.txt"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: agent-audit-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
+          path: ${{ runner.temp }}/audit.json
+          if-no-files-found: error
+          retention-days: 7

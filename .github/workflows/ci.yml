@@ -1,11 +1,26 @@
 name: Build checks
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      round:
+        type: number
+        default: 0
+      candidate_digest:
+        type: string
+        default: ''
+      candidate_tree:
+        type: string
+        default: ''
 permissions:
   contents: read
 jobs:
   checks:
     name: checks (${{ matrix.toolchain }})
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
@@ -27,36 +42,71 @@ jobs:
       ARM_CXX: ${{ matrix.arm_cxx }}
       ARM_CC: ${{ matrix.arm_cc }}
     steps:
-      - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y ${{ matrix.packages }} qemu-system-arm
-      - name: Record toolchain versions
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Download exact candidate
+        if: inputs.round == 1 || inputs.round == 2
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agent-candidate-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
+          path: ${{ runner.temp }}/candidate
+      - name: Verify and commit candidate locally
+        if: inputs.round == 1 || inputs.round == 2
+        env:
+          BASE_SHA: ${{ github.sha }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ALLOW_CODE: ${{ vars.AGENT_ALLOW_CODE }}
+          CANDIDATE_DIGEST: ${{ inputs.candidate_digest }}
+          CANDIDATE_TREE: ${{ inputs.candidate_tree }}
+        run: python3 .github/scripts/agent_pipeline.py apply "$RUNNER_TEMP/candidate/candidate.json"
+      - name: Install dependencies
+        env:
+          PACKAGES: ${{ matrix.packages }}
         run: |
-          "$HOST_CXX" --version
-          "$ARM_CXX" --version
-          "$ARM_CC" --version
-          clang++ --version
-          qemu-system-aarch64 --version
-      - run: make test
-      - name: Single-core IPC stress regression
+          sudo apt-get update
+          # PACKAGES is a static matrix value, intentionally word-split.
+          sudo apt-get install -y $PACKAGES qemu-system-arm clang
+          sudo sysctl vm.mmap_rnd_bits=28
+      - name: Run canonical checks in separate user and network namespace
+        id: checks
+        # An agent candidate may fail checks and still receive one audit/revision.
+        # Ordinary CI must fail normally. The audit reads both fixed outcomes.
+        continue-on-error: ${{ inputs.round == 1 || inputs.round == 2 }}
+        shell: bash
         run: |
-          cpu=$(python3 -c 'import os; print(min(os.sched_getaffinity(0)))')
-          taskset -c "$cpu" ./build/ipc-stress-host
-      - run: make clean && make test HOST_CXX=clang++
-      - run: make arm-check
-      - run: sh tools/check-reproducibility.sh
-      - name: Sanitizers (ephemeral hosted runner)
-        run: |
-          sudo sysctl vm.mmap_rnd_bits=28  # ThreadSanitizer needs a smaller ASLR range
-          make test-sanitize
-      - name: Boot diagnostic and normal profiles at each optimisation level, from EL1 and EL2
-        run: |
-          for diagnostics in 0 1; do
-            for opt in -O0 -O2 -Os; do
-              for machine in virt virt,virtualization=on; do
-                DIAGNOSTICS=$diagnostics OPT=$opt QEMU_MACHINE=$machine sh tools/test-qemu-boot.sh
-              done
-            done
-          done
-      - name: Verify x18 boot regression detects missing preservation
-        run: sh tools/test-x18-negative.sh
-      - run: sh tools/check-emulator.sh
+          set -euo pipefail
+          log="$RUNNER_TEMP/checks.log"
+          : > "$log"
+          sandbox=$(mktemp -d /tmp/flightos-check.XXXXXX)
+          trap 'sudo pkill -KILL -u flightos-check 2>/dev/null || true; sudo rm -rf -- "$sandbox"' EXIT
+          chmod 755 "$sandbox"
+          sudo useradd --create-home --shell /usr/sbin/nologin flightos-check
+          # Use the exact committed tree (the x18 mutation test archives HEAD).
+          git clone --quiet --no-local --no-hardlinks "$GITHUB_WORKSPACE" "$sandbox/repo"
+          git -C "$sandbox/repo" checkout --quiet --detach "$(git rev-parse HEAD)"
+          git -C "$sandbox/repo" remote remove origin
+          sudo chown -R flightos-check:flightos-check "$sandbox/repo"
+          sudo install -m 0444 .github/scripts/run-checks.sh "$sandbox/run-checks.sh"
+          # No secrets, Actions environment, sudo access or external network.
+          # If isolation cannot be established, the check fails; no fallback.
+          sudo unshare --net -- runuser -u flightos-check -- env -i \
+            HOME=/home/flightos-check PATH=/usr/bin:/bin \
+            HOST_CXX="$HOST_CXX" ARM_CXX="$ARM_CXX" ARM_CC="$ARM_CC" \
+            bash -c 'set -e; ulimit -f 131072; ulimit -u 256; cd "$1/repo"; exec bash "$1/run-checks.sh"' _ "$sandbox" >"$log" 2>&1
+      - name: Record trusted check step outcome
+        if: ${{ !cancelled() && (steps.checks.outcome == 'success' || steps.checks.outcome == 'failure') }}
+        env:
+          CHECK_OUTCOME: ${{ steps.checks.outcome }}
+        run: printf '%s\n' "$CHECK_OUTCOME" > "$RUNNER_TEMP/check-status.txt"
+      - name: Upload check evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: check-log-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round || 0 }}-${{ matrix.toolchain }}
+          path: |
+            ${{ runner.temp }}/checks.log
+            ${{ runner.temp }}/check-status.txt
+          if-no-files-found: warn
+          retention-days: 7
